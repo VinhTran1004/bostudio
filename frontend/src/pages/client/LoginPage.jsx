@@ -1,9 +1,33 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Camera, AlertCircle, ShieldCheck, Clock, Image as ImageIcon } from "lucide-react";
+import { Camera, AlertCircle, ShieldCheck, Clock, Image as ImageIcon, User, Shield } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useAuth } from "../../context/AuthContext";
 import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
+
+const DEMO_ACCOUNTS = [
+  {
+    role: "CUSTOMER",
+    label: "Khách hàng",
+    email: "khachhang@gmail.com",
+    password: "123456789",
+    icon: User,
+  },
+  {
+    role: "PHOTOGRAPHER",
+    label: "Nhiếp ảnh gia",
+    email: "thoanh@gmail.com",
+    password: "123456789",
+    icon: Camera,
+  },
+  {
+    role: "ADMIN",
+    label: "Quản trị viên",
+    email: "admin@gmail.com",
+    password: "123456789",
+    icon: Shield,
+  },
+];
 
 export default function LoginPage() {
   const { user, login } = useAuth();
@@ -15,6 +39,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [quickRole, setQuickRole] = useState("");
 
   useEffect(() => {
     if (user) {
@@ -24,12 +49,15 @@ export default function LoginPage() {
     }
   }, [user, navigate]);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const performLogin = async (loginEmail, loginPassword, roleTag = "") => {
     setError("");
     setLoading(true);
+    setQuickRole(roleTag);
     try {
-      const res = await axiosClient.post("/api/auth/login", { email, password });
+      const res = await axiosClient.post("/api/auth/login", {
+        email: loginEmail,
+        password: loginPassword,
+      });
       if (res.data?.success && res.data.token) {
         login(res.data.token, res.data.user);
         if (res.data.user.role === "ADMIN") {
@@ -44,7 +72,19 @@ export default function LoginPage() {
       setError(err?.response?.data?.error || "Đăng nhập thất bại. Vui lòng thử lại.");
     } finally {
       setLoading(false);
+      setQuickRole("");
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    await performLogin(email, password);
+  };
+
+  const handleQuickLogin = async (account) => {
+    setEmail(account.email);
+    setPassword(account.password);
+    await performLogin(account.email, account.password, account.role);
   };
 
   return (
@@ -144,9 +184,36 @@ export default function LoginPage() {
                   disabled={loading}
                   className="w-full py-3.5 rounded-full bg-[#E07A5F] hover:bg-[#C8644A] active:scale-[0.98] disabled:opacity-50 text-white font-semibold text-sm shadow-sm transition-all cursor-pointer"
                 >
-                  {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+                  {loading && !quickRole ? "Đang đăng nhập..." : "Đăng nhập"}
                 </button>
               </form>
+
+              {/* Khu vực đăng nhập nhanh cho 3 phân quyền để giảng viên kiểm thử */}
+              <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#DDD8CC] space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#3E5C3B] text-center">
+                  Trải nghiệm nhanh theo phân quyền
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {DEMO_ACCOUNTS.map((acc) => {
+                    const Icon = acc.icon;
+                    const isThisLoading = loading && quickRole === acc.role;
+                    return (
+                      <button
+                        key={acc.role}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => handleQuickLogin(acc)}
+                        className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-white hover:bg-[#3E5C3B] hover:text-white text-[#1E231D] border border-[#DDD8CC] hover:border-[#3E5C3B] disabled:opacity-50 transition-all cursor-pointer group"
+                      >
+                        <Icon className="w-4 h-4 text-[#3E5C3B] group-hover:text-white transition-colors" />
+                        <span className="text-[11px] font-semibold leading-tight text-center">
+                          {isThisLoading ? "Đang vào..." : acc.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <GoogleAuthButton redirectTo={redirectTo} text="signin_with" onError={setError} />
 
