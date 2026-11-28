@@ -43,13 +43,16 @@ function getPoolConfig() {
 }
 
 const config = getPoolConfig();
-const defaultConnLimit = process.env.VERCEL || process.env.DATABASE_URL ? 3 : 10;
+const isCloudDb = Boolean(process.env.VERCEL || process.env.DATABASE_URL);
+const defaultConnLimit = isCloudDb ? 2 : 10;
 const connectionLimit = Number(process.env.DB_CONNECTION_LIMIT) || defaultConnLimit;
 
 export const pool = mysql.createPool({
   ...config,
   waitForConnections: true,
   connectionLimit,
+  maxIdle: isCloudDb ? 1 : connectionLimit,
+  idleTimeout: isCloudDb ? 10_000 : 60_000, // Tự đóng kết nối nhàn rỗi sau 10s trên Cloud DB (Filess.io giới hạn 5 kết nối)
   queueLimit: 0,
   timezone: "+07:00",        // Đồng bộ múi giờ Việt Nam giữa Node.js và NOW() của MySQL
   decimalNumbers: true,      // Trả về số thay vì chuỗi cho cột DECIMAL

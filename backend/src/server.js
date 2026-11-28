@@ -12,6 +12,7 @@ import cors from "cors";
 import apiRoutes from "./routes/index.js";
 import { UPLOAD_ROOT } from "./utils/fileStorage.js";
 import { ensureSchemaUpgrades } from "./config/migrate.js";
+import { pool } from "./config/db.js";
 import { securityHeaders } from "./middlewares/security.middleware.js";
 import { startAutoCancelScheduler } from "./utils/scheduling.js";
 
@@ -88,9 +89,22 @@ app.use((err, req, res, next) => {
 });
 
 if (!IS_VERCEL) {
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Bơ Studio RESTful API Server đang chạy tại http://localhost:${PORT}`);
   });
+
+  // Đóng sạch kết nối MySQL ngay khi Render dừng container cũ (tránh treo kết nối trên Filess.io)
+  const gracefulShutdown = async () => {
+    server.close();
+    try {
+      await pool.end();
+    } catch {
+      // Bỏ qua nếu pool đã đóng
+    }
+    process.exit(0);
+  };
+  process.on("SIGTERM", gracefulShutdown);
+  process.on("SIGINT", gracefulShutdown);
 }
 
 export default app;
