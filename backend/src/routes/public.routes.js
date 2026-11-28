@@ -1,0 +1,20 @@
+import { Router } from "express";
+import { getServices, getServiceById } from "../controllers/service.controller.js";
+import { getConcepts, getConceptById } from "../controllers/concept.controller.js";
+import { getPhotographers, getPhotographerLeaves } from "../controllers/photographer.controller.js";
+import { getPublicReviews } from "../controllers/review.controller.js";
+
+const router = Router();
+
+router.get("/services", getServices);
+router.get("/services/:id", getServiceById);
+
+router.get("/concepts", getConcepts);
+router.get("/concepts/:id", getConceptById);
+
+router.get("/photographers", getPhotographers);
+router.get("/photographers/leaves", getPhotographerLeaves);
+
+router.get("/reviews", getPublicReviews);
+
+export default router;

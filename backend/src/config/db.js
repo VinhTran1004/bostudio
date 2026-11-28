@@ -1,0 +1,120 @@
+/**
+ * @file backend/src/config/db.js
+ * @description Cấu hình kết nối MySQL bằng mysql2/promise Connection Pool.
+ * Hỗ trợ Prepared Statements (?) chống SQL Injection và helper Transaction an toàn.
+ */
+
+import mysql from "mysql2/promise";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+function getPoolConfig() {
+  const forceSsl =
+    String(process.env.DB_SSL || "").toLowerCase() === "true" ||
+    String(process.env.DB_SSL || "") === "1";
+
+  if (process.env.DATABASE_URL) {
+    try {
+      const parsed = new URL(process.env.DATABASE_URL);
+      const sslMode = (parsed.searchParams.get("ssl-mode") || parsed.searchParams.get("ssl") || "").toUpperCase();
+      const useSsl = forceSsl || sslMode === "REQUIRED" || sslMode === "TRUE" || sslMode === "VERIFY_CA";
+      return {
+        host: parsed.hostname || "localhost",
+        port: Number(parsed.port) || 3306,
+        user: decodeURIComponent(parsed.username || "root"),
+        password: decodeURIComponent(parsed.password || ""),
+        database: parsed.pathname.replace(/^\//, "") || "bo_studio_db",
+        ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+      };
+    } catch {
+      // Fallback sang các biến DB_* riêng lẻ
+    }
+  }
+
+  return {
+    host: process.env.DB_HOST || "localhost",
+    port: Number(process.env.DB_PORT) || 3306,
+    user: process.env.DB_USER || "root",
+    password: process.env.DB_PASSWORD || "",
+    database: process.env.DB_NAME || "bo_studio_db",
+    ...(forceSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+  };
+}
+
+const config = getPoolConfig();
+const defaultConnLimit = process.env.VERCEL || process.env.DATABASE_URL ? 3 : 10;
+const connectionLimit = Number(process.env.DB_CONNECTION_LIMIT) || defaultConnLimit;
+
+export const pool = mysql.createPool({
+  ...config,
+  waitForConnections: true,
+  connectionLimit,
+  queueLimit: 0,
+  timezone: "+07:00",        // Đồng bộ múi giờ Việt Nam giữa Node.js và NOW() của MySQL
+  decimalNumbers: true,      // Trả về số thay vì chuỗi cho cột DECIMAL
+  dateStrings: ["DATE"],     // Giữ nguyên chuỗi YYYY-MM-DD cho cột DATE, tránh lệch múi giờ
+});
+
+/**
+ * Helper thực thi nhiều câu SQL trong một Transaction an toàn
+ */
+export async function withTransaction(callback) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await callback(connection);
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+/**
+ * Khóa tuần tự theo ngày chụp bằng MySQL GET_LOCK trước khi mở Transaction:
+ * Đảm bảo chống tuyệt đối Race Condition / Double Booking cho cả lịch thợ ảnh lẫn công suất phòng Studio,
+ * tương thích đồng thời trên cả MySQL 8.x và MariaDB (XAMPP).
+ */
+export async function withScheduleLock(bookingDate, callback) {
+  const dateKey = String(bookingDate || "global").slice(0, 10);
+  const lockName = `bo_sched_${dateKey}`;
+  const connection = await pool.getConnection();
+  let lockAcquired = false;
+
+  try {
+    const [lockRows] = await connection.query(`SELECT GET_LOCK(?, 10) AS locked`, [lockName]);
+    lockAcquired = Number(lockRows?.[0]?.locked) === 1;
+    if (!lockAcquired) {
+      const busyErr = new Error(
+        "Hệ thống đang xử lý lượt đặt lịch khác cùng thời điểm. Vui lòng thử lại sau giây lát."
+      );
+      busyErr.code = "SCHEDULE_LOCK_TIMEOUT";
+      throw busyErr;
+    }
+
+    await connection.beginTransaction();
+    try {
+      const result = await callback(connection);
+      await connection.commit();
+      return result;
+    } catch (txErr) {
+      await connection.rollback();
+      throw txErr;
+    }
+  } finally {
+    if (lockAcquired) {
+      try {
+        await connection.query(`SELECT RELEASE_LOCK(?)`, [lockName]);
+      } catch {
+        // Bỏ qua nếu kết nối đã bị đóng
+      }
+    }
+    connection.release();
+  }
+}
+
+export default pool;
