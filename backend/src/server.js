@@ -17,7 +17,7 @@ import { startAutoCancelScheduler } from "./utils/scheduling.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const FRONTEND_DIST = path.resolve(__dirname, "../../..", "frontend", "dist");
+const FRONTEND_DIST = path.resolve(__dirname, "..", "..", "frontend", "dist");
 const FRONTEND_INDEX = path.join(FRONTEND_DIST, "index.html");
 
 const app = express();
