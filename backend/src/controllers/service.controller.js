@@ -6,6 +6,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { pool } from "../config/db.js";
 import { deleteUploadedFile } from "../utils/fileStorage.js";
+import { generateUniqueSlug } from "../utils/slug.js";
 
 export async function getServices(req, res) {
   try {
@@ -26,6 +27,7 @@ export async function getServices(req, res) {
       if (!conceptsByService[c.service_id]) conceptsByService[c.service_id] = [];
       conceptsByService[c.service_id].push({
         id: c.id,
+        slug: c.slug || c.id,
         serviceId: c.service_id,
         name: c.name,
         description: c.description,
@@ -38,6 +40,7 @@ export async function getServices(req, res) {
 
     const data = services.map((s) => ({
       id: s.id,
+      slug: s.slug || s.id,
       name: s.name,
       description: s.description,
       duration: s.duration,
@@ -67,21 +70,22 @@ export async function getServiceById(req, res) {
       `SELECT s.*,
         (SELECT COUNT(*) FROM reviews r WHERE r.service_id = s.id) AS review_count,
         (SELECT ROUND(AVG(r.service_rating), 1) FROM reviews r WHERE r.service_id = s.id) AS avg_rating
-       FROM services s WHERE s.id = ? LIMIT 1`,
-      [id]
+       FROM services s WHERE s.slug = ? OR s.id = ? LIMIT 1`,
+      [id, id]
     );
     const s = rows[0];
     if (!s) return res.status(404).json({ success: false, error: "Không tìm thấy gói dịch vụ." });
 
     const [concepts] = await pool.query(
       `SELECT * FROM concepts WHERE service_id = ? ORDER BY created_at ASC`,
-      [id]
+      [s.id]
     );
 
     return res.json({
       success: true,
       data: {
         id: s.id,
+        slug: s.slug || s.id,
         name: s.name,
         description: s.description,
         duration: s.duration,
@@ -94,7 +98,9 @@ export async function getServiceById(req, res) {
         createdAt: s.created_at,
         concepts: concepts.map((c) => ({
           id: c.id,
+          slug: c.slug || c.id,
           serviceId: c.service_id,
+          serviceSlug: s.slug || s.id,
           name: c.name,
           description: c.description,
           location: c.location,
@@ -121,12 +127,15 @@ export async function createService(req, res) {
     }
 
     const id = uuidv4();
+    const cleanName = String(name).trim();
+    const slug = await generateUniqueSlug(pool, "services", cleanName);
     await pool.query(
-      `INSERT INTO services (id, name, description, duration, base_price, included_retouch_count, extra_retouch_price, image_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO services (id, slug, name, description, duration, base_price, included_retouch_count, extra_retouch_price, image_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
-        String(name).trim(),
+        slug,
+        cleanName,
         String(description || "").trim(),
         String(duration || "").trim(),
         Number(basePrice) || 0,
@@ -138,8 +147,8 @@ export async function createService(req, res) {
 
     return res.status(201).json({
       success: true,
-      message: `Thêm dịch vụ "${String(name).trim()}"thành công!`,
-      data: { id },
+      message: `Thêm dịch vụ "${cleanName}" thành công!`,
+      data: { id, slug },
     });
   } catch (error) {
     console.error("Lỗi createService:", error);
@@ -155,10 +164,13 @@ export async function updateService(req, res) {
     const [oldRows] = await pool.query(`SELECT image_url FROM services WHERE id = ? LIMIT 1`, [id]);
     if (oldRows.length === 0) return res.status(404).json({ success: false, error: "Dịch vụ không tồn tại." });
 
+    const cleanName = String(name || "").trim();
+    const slug = await generateUniqueSlug(pool, "services", cleanName, id);
     await pool.query(
-      `UPDATE services SET name = ?, description = ?, duration = ?, base_price = ?, included_retouch_count = ?, extra_retouch_price = ?, image_url = ? WHERE id = ?`,
+      `UPDATE services SET slug = ?, name = ?, description = ?, duration = ?, base_price = ?, included_retouch_count = ?, extra_retouch_price = ?, image_url = ? WHERE id = ?`,
       [
-        String(name || "").trim(),
+        slug,
+        cleanName,
         String(description || "").trim(),
         String(duration || "").trim(),
         Number(basePrice) || 0,

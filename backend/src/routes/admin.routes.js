@@ -19,6 +19,7 @@ import {
 } from "../controllers/customer.controller.js";
 import {
   getAllBookingsAdmin,
+  createBookingAdmin,
   confirmDeposit,
   confirmFullPayment,
   updateBookingStatus,
@@ -73,6 +74,7 @@ router.delete("/customers/:id", deleteCustomer);
 
 // Bookings Management
 router.get("/bookings", getAllBookingsAdmin);
+router.post("/bookings", createBookingAdmin);
 router.patch("/bookings/:id/confirm-deposit", confirmDeposit);
 router.patch("/bookings/:id/confirm-full-payment", confirmFullPayment);
 router.patch("/bookings/:id/status", updateBookingStatus);

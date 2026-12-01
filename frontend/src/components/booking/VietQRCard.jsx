@@ -32,7 +32,8 @@ export default function VietQRCard({
   const [copiedField, setCopiedField] = useState(null);
   const [isPaid, setIsPaid] = useState(initialPaid);
   const [isSimulating, setIsSimulating] = useState(false);
-  const isSandboxVisible = import.meta.env.VITE_ENABLE_PAYMENT_SANDBOX !== "false";
+  // Chỉ hiển thị nút giả lập thanh toán trong môi trường phát triển/demo cục bộ, tuyệt đối ẩn khi build production
+  const isSandboxVisible = import.meta.env.DEV && import.meta.env.VITE_ENABLE_PAYMENT_SANDBOX !== "false";
 
   const [timeLeft, setTimeLeft] = useState(() => {
     if (!expiresAt) return 30 * 60;
@@ -54,32 +55,50 @@ export default function VietQRCard({
     return () => clearInterval(interval);
   }, [isPaid, timeLeft]);
 
-  // Tự động lắng nghe SSE để cập nhật trạng thái ĐÃ CỌC ngay tức thì khi khách chuyển khoản thật hoặc Admin bấm duyệt cọc
+  // Tự động lắng nghe SSE bằng SSE Token ngắn hạn để cập nhật trạng thái ĐÃ CỌC ngay tức thì
   useEffect(() => {
     if (isPaid || !bookingId) return undefined;
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return undefined;
 
-    const shortCode = String(bookingId).replace(/-/g, "").slice(0, 8).toUpperCase();
-    const apiBase = import.meta.env.VITE_API_URL || "";
-    const es = new EventSource(`${apiBase}/api/notifications/stream?token=${encodeURIComponent(token)}`);
+    let cancelled = false;
+    let es = null;
 
-    es.addEventListener("notification", (event) => {
+    const connectStream = async () => {
       try {
-        const payload = JSON.parse(event.data);
-        if (
-          ["DEPOSIT_PAID", "DEPOSIT_CONFIRMED"].includes(payload?.type) &&
-          String(payload?.message || "").toUpperCase().includes(shortCode)
-        ) {
-          setIsPaid(true);
-          onPaymentSuccess?.(bookingId);
-        }
-      } catch {
-        // Bỏ qua dữ liệu không hợp lệ
-      }
-    });
+        const res = await axiosClient.post("/api/notifications/stream-token");
+        const streamToken = res.data?.streamToken;
+        if (cancelled || !streamToken) return;
 
-    return () => es.close();
+        const shortCode = String(bookingId).replace(/-/g, "").slice(0, 8).toUpperCase();
+        const apiBase = import.meta.env.VITE_API_URL || "";
+        es = new EventSource(`${apiBase}/api/notifications/stream?token=${encodeURIComponent(streamToken)}`);
+
+        es.addEventListener("notification", (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            if (
+              ["DEPOSIT_PAID", "DEPOSIT_CONFIRMED"].includes(payload?.type) &&
+              String(payload?.message || "").toUpperCase().includes(shortCode)
+            ) {
+              setIsPaid(true);
+              onPaymentSuccess?.(bookingId);
+            }
+          } catch {
+            // Bỏ qua dữ liệu không hợp lệ
+          }
+        });
+      } catch {
+        // Bỏ qua nếu không thể mở SSE
+      }
+    };
+
+    connectStream();
+
+    return () => {
+      cancelled = true;
+      if (es) es.close();
+    };
   }, [isPaid, bookingId, onPaymentSuccess]);
 
   const minutes = Math.floor(timeLeft / 60);

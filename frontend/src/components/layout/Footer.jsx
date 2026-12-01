@@ -43,8 +43,8 @@ export default function Footer() {
             <ul className="space-y-3">
               {[
                 { href: "/dich-vu", label: "Dịch vụ chụp ảnh" },
-                { href: "/gallery", label: "Bộ sưu tập" },
-                { href: "/nhiep-anh-gia", label: "Nhiếp ảnh gia" },
+                { href: "/gallery", label: "Thư viện Concept" },
+                { href: "/nhiep-anh-gia", label: "Đội ngũ" },
                 { href: "/dat-lich", label: "Đặt lịch chụp" },
                 { href: "/tai-khoan?tab=albums", label: "Cổng duyệt ảnh" },
               ].map((link) => (
@@ -90,29 +90,26 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold text-white mb-5 tracking-wider uppercase">Nhận ưu đãi</h3>
-            <p className="text-sm text-[#B8CABA] mb-4">
-              Đăng ký để nhận thông tin ưu đãi, concept mới nhất và mẹo chụp ảnh đẹp.
+            <h3 className="text-sm font-semibold text-white mb-5 tracking-wider uppercase">
+              Thành viên Bơ Studio
+            </h3>
+            <p className="text-sm text-[#B8CABA] mb-5 leading-relaxed">
+              Tạo tài khoản miễn phí để đặt lịch giữ ca nhanh, theo dõi tiến độ buổi chụp và truy cập Cổng duyệt ảnh trực tuyến mọi lúc.
             </p>
-            <form
-              className="space-y-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                alert("Cảm ơn bạn đã đăng ký nhận ưu đãi từ Bơ Studio!");
-              }}
-            >
-              <input
-                type="email"
-                placeholder="Email của bạn..."
-                className="w-full px-4 py-2.5 rounded-xl bg-white/10 border border-white/20 text-white placeholder-[#8C9488] text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
-              />
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-[#E07A5F] hover:bg-[#C8644A] text-white text-sm font-semibold transition-colors duration-200 cursor-pointer"
+            <div className="space-y-3">
+              <Link
+                to="/dang-ky"
+                className="block w-full py-2.5 rounded-xl bg-[#E07A5F] hover:bg-[#C8644A] text-white text-sm font-semibold text-center transition-colors duration-200"
               >
                 Đăng ký ngay
-              </button>
-            </form>
+              </Link>
+              <p className="text-xs text-[#B8CABA] text-center">
+                Đã có tài khoản?{" "}
+                <Link to="/dang-nhap" className="text-white font-semibold hover:underline">
+                  Đăng nhập
+                </Link>
+              </p>
+            </div>
           </div>
         </div>
       </div>

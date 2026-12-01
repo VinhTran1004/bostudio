@@ -27,8 +27,9 @@ export function getJwtSecret() {
   return DEV_FALLBACK_JWT_SECRET;
 }
 
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "2d";
 const MEDIA_TOKEN_EXPIRES_IN = process.env.MEDIA_TOKEN_EXPIRES_IN || "15m";
+const SSE_TOKEN_EXPIRES_IN = process.env.SSE_TOKEN_EXPIRES_IN || "5m";
 
 /**
  * Tạo JWT Token cho người dùng sau khi đăng nhập / đăng ký
@@ -39,7 +40,7 @@ export function signToken(payload) {
 
 /**
  * Tạo Signed Token ngắn hạn (mặc định 15 phút, chỉ đọc Media) dùng riêng cho URL xem/tải ảnh HQ:
- * Tránh lộ JWT phiên 7 ngày trên thanh địa chỉ hoặc Access Log (Mục 5.3).
+ * Tránh lộ JWT phiên trên thanh địa chỉ hoặc Access Log (Mục 5.3).
  */
 export function signMediaToken(userId) {
   return jwt.sign({ userId, purpose: "MEDIA_ACCESS" }, getJwtSecret(), {
@@ -48,12 +49,25 @@ export function signMediaToken(userId) {
 }
 
 /**
- * Xác thực chữ ký JWT đồng thời đối chiếu tài khoản & vai trò hiện hành trong CSDL:
- * Đảm bảo tài khoản bị xóa hoặc thay đổi phân quyền có hiệu lực thu hồi tức thì.
- * @param {string} token
- * @param {{ allowMediaToken?: boolean }} options
+ * Tạo Signed Token ngắn hạn (mặc định 5 phút, chỉ nghe luồng thông báo SSE):
+ * Chống lộ JWT phiên chính trên query string `?token=...` của EventSource.
  */
-export async function verifyJwtAndLoadUser(token, { allowMediaToken = false } = {}) {
+export function signSseToken(userId) {
+  return jwt.sign({ userId, purpose: "SSE_STREAM" }, getJwtSecret(), {
+    expiresIn: SSE_TOKEN_EXPIRES_IN,
+  });
+}
+
+/**
+ * Xác thực chữ ký JWT đồng thời đối chiếu tài khoản, thời điểm đổi mật khẩu & vai trò hiện hành trong CSDL:
+ * Đảm bảo tài khoản bị xóa, đổi mật khẩu hoặc thay đổi phân quyền có hiệu lực thu hồi tức thì.
+ * @param {string} token
+ * @param {{ allowMediaToken?: boolean, allowSseToken?: boolean, requireSseToken?: boolean }} options
+ */
+export async function verifyJwtAndLoadUser(
+  token,
+  { allowMediaToken = false, allowSseToken = false, requireSseToken = false } = {}
+) {
   let decoded;
   try {
     decoded = jwt.verify(token, getJwtSecret());
@@ -70,6 +84,20 @@ export async function verifyJwtAndLoadUser(token, { allowMediaToken = false } = 
     throw err;
   }
 
+  // Chặn dùng Signed SSE Token để gọi API nghiệp vụ thông thường
+  if (decoded?.purpose === "SSE_STREAM" && !allowSseToken) {
+    const err = new Error("Token thông báo SSE không được phép gọi API nghiệp vụ.");
+    err.statusCode = 401;
+    throw err;
+  }
+
+  // Khi mở SSE qua query string `?token=...`, bắt buộc dùng đúng SSE Token ngắn hạn
+  if (requireSseToken && decoded?.purpose !== "SSE_STREAM") {
+    const err = new Error("Vui lòng dùng SSE Token ngắn hạn để kết nối luồng thông báo.");
+    err.statusCode = 401;
+    throw err;
+  }
+
   const targetUserId = decoded?.userId || decoded?.id;
   if (!targetUserId) {
     const err = new Error("Thông tin định danh trong token không hợp lệ.");
@@ -78,7 +106,7 @@ export async function verifyJwtAndLoadUser(token, { allowMediaToken = false } = 
   }
 
   const [rows] = await pool.query(
-    `SELECT id, email, full_name, phone, role, auth_provider, avatar_url
+    `SELECT id, email, full_name, phone, role, auth_provider, avatar_url, password_changed_at
      FROM users WHERE id = ? LIMIT 1`,
     [targetUserId]
   );
@@ -87,6 +115,17 @@ export async function verifyJwtAndLoadUser(token, { allowMediaToken = false } = 
     const err = new Error("Tài khoản không còn tồn tại hoặc đã bị vô hiệu hóa. Vui lòng đăng nhập lại.");
     err.statusCode = 401;
     throw err;
+  }
+
+  // Thu hồi tức thì mọi JWT đã cấp trước thời điểm người dùng đổi mật khẩu
+  if (userRow.password_changed_at && decoded?.iat) {
+    const changedAtMs = new Date(userRow.password_changed_at).getTime();
+    const tokenIssuedMs = Number(decoded.iat) * 1000;
+    if (!Number.isNaN(changedAtMs) && tokenIssuedMs + 1000 < changedAtMs) {
+      const err = new Error("Mật khẩu tài khoản vừa được thay đổi. Vui lòng đăng nhập lại để tiếp tục.");
+      err.statusCode = 401;
+      throw err;
+    }
   }
 
   return {
@@ -131,6 +170,19 @@ export async function verifyToken(req, res, next) {
       error: "Lỗi máy chủ khi xác thực phiên đăng nhập.",
     });
   }
+}
+
+/**
+ * Middleware: Yêu cầu quyền Khách hàng (CUSTOMER) — chặn Admin/Nhiếp ảnh gia gọi API tự đặt lịch.
+ */
+export function requireCustomer(req, res, next) {
+  if (!req.user || req.user.role !== "CUSTOMER") {
+    return res.status(403).json({
+      success: false,
+      error: "Chỉ tài khoản Khách hàng mới có thể tự đặt lịch trên cổng này.",
+    });
+  }
+  return next();
 }
 
 /**

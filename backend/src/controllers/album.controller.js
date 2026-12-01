@@ -737,7 +737,12 @@ export async function getAllAlbumsAdmin(req, res) {
 
     let total = 0;
     if (hasPagination) {
-      const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM albums`);
+      const [countRows] = await pool.query(
+        `SELECT COUNT(*) AS cnt
+         FROM albums a
+         INNER JOIN bookings b ON b.id = a.booking_id
+         WHERE b.status NOT IN ('CHO_XAC_NHAN', 'DA_HUY')`
+      );
       total = Number(countRows[0]?.cnt || 0);
     }
 
@@ -758,6 +763,7 @@ export async function getAllAlbumsAdmin(req, res) {
        INNER JOIN users u ON u.id = b.user_id
        INNER JOIN services s ON s.id = b.service_id
        INNER JOIN photographers p ON p.id = b.photographer_id
+       WHERE b.status NOT IN ('CHO_XAC_NHAN', 'DA_HUY')
        ORDER BY a.created_at DESC${limitSql}`,
       queryParams
     );

@@ -234,7 +234,7 @@ export default function AdminPhotographersPage() {
               <button type="button" onClick={() => setAccountTarget(null)} className="cursor-pointer"><X className="w-5 h-5" /></button>
             </div>
             <p className="text-xs text-[#4F564D]">
-              Tài khoản sẽ có vai trò <strong>PHOTOGRAPHER</strong>, chỉ được xem lịch chụp của chính mình, tải ảnh gốc/retouch và tự đăng ký nghỉ phép.
+              Tài khoản sẽ có vai trò <strong>PHOTOGRAPHER</strong>, chỉ được xem lịch chụp của chính mình, tải ảnh gốc/hậu kỳ và tự đăng ký nghỉ phép.
             </p>
             <form onSubmit={handleSaveAccount} className="space-y-4">
               <div>

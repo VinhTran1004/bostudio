@@ -44,6 +44,9 @@ export default function ProfileTab({ user }) {
         confirmPassword,
       });
       if (res.data?.success) {
+        if (res.data.token) {
+          updateUser(res.data.token, user);
+        }
         setPassMsg({ type: "success", text: res.data.message });
         setCurrentPassword("");
         setNewPassword("");

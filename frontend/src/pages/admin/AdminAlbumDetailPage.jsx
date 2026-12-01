@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router-dom";
 import axiosClient, { TOKEN_KEY } from "../../api/axiosClient";
 import { formatVND } from "../../utils/format";
+import { useToast } from "../../context/ToastContext";
 import {
   Upload,
   Send,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 
 export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
+  const toast = useToast();
   const isPhotographerPortal = portalMode === "photographer";
   const apiPrefix = isPhotographerPortal ? "/api/photographer/albums" : "/api/admin/albums";
   const backPath = isPhotographerPortal ? "/photographer/albums" : "/admin/albums";
@@ -127,9 +129,9 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
         setUploadProgressPercent(Math.round((totalUploaded / files.length) * 100));
       }
       await fetchAlbum();
-      alert(`Đã tải lên và đóng dấu watermark thành công ${totalUploaded} ảnh!`);
+      toast.success(`Đã tải lên và đóng dấu watermark thành công ${totalUploaded} ảnh!`);
     } catch (err) {
-      alert(err?.response?.data?.error || "Lỗi tải ảnh.");
+      toast.error(err?.response?.data?.error || "Lỗi tải ảnh.");
     } finally {
       setIsUploading(false);
       setUploadProgressText("");
@@ -139,9 +141,10 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
   const handleSetRetouchStatus = async () => {
     try {
       await axiosClient.patch(`${apiPrefix}/${album.id}/status`, { status: "DANG_RETOUCH" });
+      toast.success("Đã chuyển album sang trạng thái đang hậu kỳ.");
       await fetchAlbum();
     } catch (err) {
-      alert(err?.response?.data?.error || "Không thể chuyển sang trạng thái hậu kỳ.");
+      toast.error(err?.response?.data?.error || "Không thể chuyển sang trạng thái hậu kỳ.");
     }
   };
 
@@ -194,9 +197,9 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
       setPendingSingleRetouch(null);
       setUploadingFinalForPhotoId(null);
       await fetchAlbum();
-      alert(res.data?.message || "Đã cập nhật bản chỉnh sửa mới thành công!");
+      toast.success(res.data?.message || "Đã cập nhật bản chỉnh sửa mới thành công!");
     } catch (err) {
-      alert(err?.response?.data?.error || "Lỗi cập nhật ảnh chỉnh sửa.");
+      toast.error(err?.response?.data?.error || "Lỗi cập nhật ảnh chỉnh sửa.");
     } finally {
       setIsSubmitting(false);
     }
@@ -220,9 +223,9 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
       });
       setConfirmFullPayChecked(false);
       await fetchAlbum();
-      alert("Đã hoàn tất bàn giao toàn bộ album cho khách hàng!");
+      toast.success("Đã hoàn tất bàn giao toàn bộ album cho khách hàng!");
     } catch (err) {
-      alert(err?.response?.data?.error || "Không thể bàn giao album.");
+      toast.error(err?.response?.data?.error || "Không thể bàn giao album.");
     } finally {
       setIsSubmitting(false);
     }
@@ -232,9 +235,10 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
     if (!confirm("Bạn có chắc muốn xóa bức ảnh này khỏi album?")) return;
     try {
       await axiosClient.delete(`${apiPrefix}/${album.id}/photos/${photoId}`);
+      toast.success("Đã xóa bức ảnh khỏi album.");
       await fetchAlbum();
     } catch (err) {
-      alert(err?.response?.data?.error || "Không thể xóa bức ảnh này.");
+      toast.error(err?.response?.data?.error || "Không thể xóa bức ảnh này.");
     }
   };
 

@@ -7,7 +7,7 @@
 import { pool } from "../config/db.js";
 
 export const HOLD_EXPIRATION_MINUTES = 30;
-export const MAX_STUDIO_CAPACITY = 2;
+export const MAX_STUDIO_CAPACITY = 3;
 
 export const TIME_SLOTS_ORDER = [
   "08:30 - 10:30",

@@ -4,15 +4,25 @@
  */
 
 import { pool } from "../config/db.js";
-import { verifyJwtAndLoadUser } from "../middlewares/auth.middleware.js";
+import { verifyJwtAndLoadUser, signSseToken } from "../middlewares/auth.middleware.js";
 import { registerSseClient } from "../utils/realtime.js";
+
+/**
+ * POST /api/notifications/stream-token
+ * Cấp SSE Token ngắn hạn 5 phút (chỉ có quyền nghe luồng thông báo) qua Bearer Auth.
+ */
+export async function issueNotificationStreamToken(req, res) {
+  const streamToken = signSseToken(req.user.userId);
+  return res.json({ success: true, streamToken });
+}
 
 /**
  * GET /api/notifications/stream?token=... (SSE Real-time)
  */
 export async function streamNotifications(req, res) {
   const authHeader = req.headers.authorization || "";
-  const token = authHeader.startsWith("Bearer ")
+  const isFromHeader = authHeader.startsWith("Bearer ");
+  const token = isFromHeader
     ? authHeader.slice(7).trim()
     : req.query.token
     ? String(req.query.token).trim()
@@ -24,7 +34,10 @@ export async function streamNotifications(req, res) {
 
   let session;
   try {
-    session = await verifyJwtAndLoadUser(token);
+    session = await verifyJwtAndLoadUser(token, {
+      allowSseToken: true,
+      requireSseToken: !isFromHeader,
+    });
   } catch (err) {
     const status = err?.statusCode === 401 ? 401 : 500;
     return res.status(status).json({ success: false, error: err?.message || "Phiên đăng nhập không hợp lệ." });

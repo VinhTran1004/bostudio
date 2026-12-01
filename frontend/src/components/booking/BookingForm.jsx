@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   QrCode,
   ShieldCheck,
@@ -7,10 +7,24 @@ import {
   Clock,
   Lock,
   Sparkles,
+  Info,
+  RotateCcw,
 } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { formatVND, calculateDeposit } from "../../utils/format";
 import VietQRCard from "./VietQRCard";
+
+const DRAFT_KEY = "bo_studio_booking_draft";
+const PENDING_QR_KEY = "bo_studio_pending_qr";
+
+function readStorageJson(key) {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 const TIME_SLOTS = [
   "08:30 - 10:30",
@@ -28,19 +42,38 @@ export default function BookingForm({
   initialConceptId = "",
   initialPhotographerId = "",
 }) {
-  const [selectedServiceId, setSelectedServiceId] = useState(initialServiceId);
-  const [selectedConceptId, setSelectedConceptId] = useState(initialConceptId);
-  const [selectedPhotographerId, setSelectedPhotographerId] = useState(initialPhotographerId);
-  const [bookingDate, setBookingDate] = useState("");
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState("");
+  const navigate = useNavigate();
+  const savedDraft = readStorageJson(DRAFT_KEY);
+  const savedPendingQr = readStorageJson(PENDING_QR_KEY);
+  const hasValidPendingQr =
+    Boolean(user?.role === "CUSTOMER" && savedPendingQr?.bookingId) &&
+    (!savedPendingQr.expiresAt || new Date(savedPendingQr.expiresAt).getTime() > Date.now());
+
+  const [selectedServiceId, setSelectedServiceId] = useState(
+    initialServiceId || savedDraft?.selectedServiceId || ""
+  );
+  const [selectedConceptId, setSelectedConceptId] = useState(
+    initialConceptId || (initialServiceId ? "" : savedDraft?.selectedConceptId || "")
+  );
+  const [selectedPhotographerId, setSelectedPhotographerId] = useState(
+    initialPhotographerId || savedDraft?.selectedPhotographerId || ""
+  );
+  const [bookingDate, setBookingDate] = useState(savedDraft?.bookingDate || "");
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState(savedDraft?.selectedTimeSlot || "");
   const [bookedSlots, setBookedSlots] = useState([]);
   const paymentMethod = "VIETQR";
-  const [clientNote, setClientNote] = useState("");
+  const [clientNote, setClientNote] = useState(savedDraft?.clientNote || "");
+  const [restoredFromDraft, setRestoredFromDraft] = useState(Boolean(savedDraft && user?.role === "CUSTOMER"));
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [successBookingId, setSuccessBookingId] = useState("");
-  const [successExpiresAt, setSuccessExpiresAt] = useState(undefined);
+  const [successBookingId, setSuccessBookingId] = useState(hasValidPendingQr ? savedPendingQr.bookingId : "");
+  const [successDepositAmount, setSuccessDepositAmount] = useState(
+    hasValidPendingQr ? Number(savedPendingQr.depositAmount || 0) : 0
+  );
+  const [successExpiresAt, setSuccessExpiresAt] = useState(
+    hasValidPendingQr ? savedPendingQr.expiresAt : undefined
+  );
   const [isDepositPaid, setIsDepositPaid] = useState(false);
   const [onLeavePhotographerIds, setOnLeavePhotographerIds] = useState([]);
 
@@ -53,10 +86,17 @@ export default function BookingForm({
   const totalPrice = basePrice + extraPrice;
   const depositAmount = calculateDeposit(totalPrice);
 
+  // Luôn đảm bảo Concept đang chọn thuộc đúng Gói dịch vụ hiện tại (chống lỗi 400 khi đổi gói)
   useEffect(() => {
-    if (!initialConceptId) setSelectedConceptId("");
-  }, [selectedServiceId, initialConceptId]);
+    if (!selectedServiceId || services.length === 0) return;
+    const svc = services.find((s) => s.id === selectedServiceId);
+    const belongsToService = Boolean(svc?.concepts?.some((c) => c.id === selectedConceptId));
+    if (selectedConceptId && !belongsToService) {
+      setSelectedConceptId("");
+    }
+  }, [selectedServiceId, selectedConceptId, services]);
 
+  // Kiểm tra lịch nghỉ phép chỉ khi đổi ngày chụp (không gọi lại thừa khi đổi thợ)
   useEffect(() => {
     const fetchOnLeave = async () => {
       if (!bookingDate) {
@@ -67,16 +107,15 @@ export default function BookingForm({
         const res = await axiosClient.get("/api/photographers/leaves", { params: { date: bookingDate } });
         const leaveIds = res.data?.photographerIds || [];
         setOnLeavePhotographerIds(leaveIds);
-        if (leaveIds.includes(selectedPhotographerId)) {
-          setSelectedPhotographerId("");
-        }
+        setSelectedPhotographerId((prev) => (leaveIds.includes(prev) ? "" : prev));
       } catch {
         setOnLeavePhotographerIds([]);
       }
     };
     fetchOnLeave();
-  }, [bookingDate, selectedPhotographerId]);
+  }, [bookingDate]);
 
+  // Kiểm tra khung giờ trống chỉ khi đổi thợ / ngày / concept (không gọi lại thừa khi bấm chọn slot)
   useEffect(() => {
     const fetchSlots = async () => {
       if (!selectedPhotographerId || !bookingDate) {
@@ -93,13 +132,44 @@ export default function BookingForm({
         });
         const slots = res.data?.data || [];
         setBookedSlots(slots);
-        if (slots.includes(selectedTimeSlot)) setSelectedTimeSlot("");
+        setSelectedTimeSlot((prev) => (slots.includes(prev) ? "" : prev));
       } catch {
         setBookedSlots([]);
       }
     };
     fetchSlots();
-  }, [selectedPhotographerId, bookingDate, selectedConceptId, selectedTimeSlot]);
+  }, [selectedPhotographerId, bookingDate, selectedConceptId]);
+
+  const saveDraftAndNavigateAuth = (authPath) => {
+    try {
+      sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({
+          selectedServiceId,
+          selectedConceptId,
+          selectedPhotographerId,
+          bookingDate,
+          selectedTimeSlot,
+          clientNote,
+        })
+      );
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage
+    }
+    navigate(`${authPath}?redirect=${encodeURIComponent("/dat-lich")}`);
+  };
+
+  const handleResetPendingQr = () => {
+    try {
+      sessionStorage.removeItem(PENDING_QR_KEY);
+    } catch {
+      // ignore
+    }
+    setSuccessBookingId("");
+    setSuccessDepositAmount(0);
+    setSuccessExpiresAt(undefined);
+    setIsDepositPaid(false);
+  };
 
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -110,6 +180,10 @@ export default function BookingForm({
     setError("");
     if (!user) {
       setShowAuthModal(true);
+      return;
+    }
+    if (user.role !== "CUSTOMER") {
+      setError("Tài khoản nhân sự không dùng để tự đặt lịch. Vui lòng chuyển sang cổng quản trị tương ứng.");
       return;
     }
     if (!selectedServiceId) return setError("Vui lòng chọn gói dịch vụ.");
@@ -129,7 +203,22 @@ export default function BookingForm({
         clientNote,
       });
       if (res.data?.success && res.data.bookingId) {
+        try {
+          sessionStorage.removeItem(DRAFT_KEY);
+          sessionStorage.setItem(
+            PENDING_QR_KEY,
+            JSON.stringify({
+              bookingId: res.data.bookingId,
+              depositAmount,
+              expiresAt: res.data.expiresAt,
+            })
+          );
+        } catch {
+          // ignore
+        }
+        setRestoredFromDraft(false);
         setSuccessBookingId(res.data.bookingId);
+        setSuccessDepositAmount(depositAmount);
         setSuccessExpiresAt(res.data.expiresAt);
       } else {
         setError(res.data?.error || "Đã xảy ra lỗi. Vui lòng thử lại.");
@@ -140,6 +229,43 @@ export default function BookingForm({
       setIsLoading(false);
     }
   };
+
+  // Chặn nhầm vai trò: Admin / Nhiếp ảnh gia không tự đặt lịch trên cổng khách
+  if (user && user.role !== "CUSTOMER") {
+    const isAdmin = user.role === "ADMIN";
+    return (
+      <div className="max-w-2xl mx-auto bg-white rounded-3xl p-8 sm:p-10 border border-[#DDD8CC] text-center space-y-5 shadow-sm">
+        <div className="w-14 h-14 rounded-2xl bg-[#3E5C3B]/10 text-[#3E5C3B] flex items-center justify-center mx-auto">
+          <Info className="w-7 h-7" />
+        </div>
+        <h2
+          className="text-2xl font-bold text-[#1E231D]"
+          style={{ fontFamily: "'Playfair Display', serif" }}
+        >
+          Bạn Đang Đăng Nhập Với Vai Trò {isAdmin ? "Quản Trị Viên" : "Nhiếp Ảnh Gia"}
+        </h2>
+        <p className="text-sm text-[#4F564D] leading-relaxed max-w-lg mx-auto">
+          {isAdmin
+            ? "Để tạo đơn đặt lịch hộ khách hàng từ tư vấn hoặc tại quầy, vui lòng sử dụng nút 'Tạo đơn từ tư vấn / Tại quầy' trong mục Quản lý Đơn đặt lịch."
+            : "Trang đặt lịch chỉ dành cho tài khoản Khách hàng. Bạn có thể quay lại Cổng Nhiếp Ảnh Gia để theo dõi lịch chụp được phân công và tải ảnh cho khách."}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <Link
+            to={isAdmin ? "/admin/bookings" : "/photographer"}
+            className="px-6 py-3 rounded-full bg-[#3E5C3B] hover:bg-[#2F462D] text-white text-sm font-semibold transition-colors"
+          >
+            {isAdmin ? "Đi tới Quản lý đơn đặt lịch" : "Về Cổng Nhiếp Ảnh Gia"}
+          </Link>
+          <Link
+            to="/"
+            className="px-6 py-3 rounded-full border border-[#DDD8CC] text-[#4F564D] hover:border-[#8B9E7B] text-sm font-semibold transition-colors"
+          >
+            Về trang chủ
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (successBookingId) {
     return (
@@ -154,7 +280,7 @@ export default function BookingForm({
           >
             {isDepositPaid ? <CheckCircle2 className="w-8 h-8" /> : <Clock className="w-8 h-8" />}
           </div>
-          <h2 className="text-2xl sm:text-3xl text-[#1E231D] mb-3 font-bold"style={{ fontFamily: "'Playfair Display', serif" }}>
+          <h2 className="text-2xl sm:text-3xl text-[#1E231D] mb-3 font-bold" style={{ fontFamily: "'Playfair Display', serif" }}>
             {isDepositPaid ? "Xác Nhận Đặt Cọc Thành Công!" : "Yêu Cầu Giữ Chỗ Đã Được Tiếp Nhận"}
           </h2>
           <div
@@ -172,26 +298,42 @@ export default function BookingForm({
 
         <VietQRCard
           bookingId={successBookingId}
-          depositAmount={depositAmount}
+          depositAmount={successDepositAmount || depositAmount}
           initialPaid={isDepositPaid}
           expiresAt={successExpiresAt}
-          onPaymentSuccess={() =>setIsDepositPaid(true)}
+          onPaymentSuccess={() => {
+            setIsDepositPaid(true);
+            try {
+              sessionStorage.removeItem(PENDING_QR_KEY);
+            } catch {
+              // ignore
+            }
+          }}
           className="mb-8"
         />
 
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 max-w-md mx-auto">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-lg mx-auto">
           <Link
             to="/tai-khoan?tab=bookings"
+            onClick={() => {
+              try {
+                sessionStorage.removeItem(PENDING_QR_KEY);
+              } catch {
+                // ignore
+              }
+            }}
             className="w-full sm:flex-1 py-3.5 rounded-full bg-[#E07A5F] hover:bg-[#C8644A] text-white font-semibold text-sm text-center transition-colors shadow-md"
           >
             Xem lịch chụp của tôi
           </Link>
-          <Link
-            to="/"
-            className="w-full sm:flex-1 py-3.5 rounded-full border border-[#8B9E7B] text-[#3E5C3B] hover:bg-[#8B9E7B] hover:text-white font-semibold text-sm text-center transition-colors"
+          <button
+            type="button"
+            onClick={handleResetPendingQr}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-full border border-[#8B9E7B] text-[#3E5C3B] hover:bg-[#8B9E7B] hover:text-white font-semibold text-sm transition-colors cursor-pointer"
           >
-            Về trang chủ
-          </Link>
+            <RotateCcw className="w-4 h-4" />
+            <span>Đặt thêm lịch khác</span>
+          </button>
         </div>
       </div>
     );
@@ -200,9 +342,34 @@ export default function BookingForm({
   return (
     <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
       <div className="lg:col-span-8 space-y-6">
+        {restoredFromDraft && (
+          <div className="p-4 rounded-2xl bg-[#3E5C3B]/10 border border-[#8B9E7B]/40 text-[#3E5C3B] text-xs sm:text-sm font-medium flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Đã tự động khôi phục các lựa chọn đặt lịch trước đó của bạn. Bạn chỉ cần kiểm tra lại và bấm xác nhận!</span>
+            </span>
+          </div>
+        )}
+
+        {!user && (
+          <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC] text-xs sm:text-sm text-[#4F564D] flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#3E5C3B] shrink-0" />
+              <span>Bạn có thể chọn trước gói chụp &amp; khung giờ — hệ thống sẽ tự lưu nháp khi bạn đăng nhập để xác nhận đơn.</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => saveDraftAndNavigateAuth("/dang-nhap")}
+              className="px-4 py-1.5 rounded-full bg-[#3E5C3B] hover:bg-[#2F462D] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Đăng nhập ngay
+            </button>
+          </div>
+        )}
+
         {error && (
           <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
-             {error}
+            {error}
           </div>
         )}
 
@@ -463,23 +630,31 @@ export default function BookingForm({
             </div>
             <h4 className="font-serif text-xl font-bold text-[#1E231D]">Vui lòng đăng nhập để đặt lịch</h4>
             <p className="text-sm text-[#4F564D]">
-              Tài khoản giúp bạn theo dõi tiến độ buổi chụp và truy cập Cổng duyệt ảnh trực tuyến sau khi chụp.
+              Toàn bộ gói chụp, concept, ngày và khung giờ bạn vừa chọn sẽ được tự động lưu giữ để bạn không phải điền lại sau khi đăng nhập.
             </p>
-            <div className="flex gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() =>setShowAuthModal(false)}
-                className="flex-1 py-2.5 rounded-full border border-[#DDD8CC] text-sm text-[#4F564D]"
-              >
-                Đóng
-              </button>
-              <Link
-                to="/dang-nhap?redirect=/dat-lich"
-                className="flex-1 py-2.5 rounded-full bg-[#E07A5F] text-white text-sm font-semibold"
+                onClick={() => saveDraftAndNavigateAuth("/dang-nhap")}
+                className="flex-1 py-2.5 rounded-full bg-[#E07A5F] hover:bg-[#C8644A] text-white text-sm font-semibold cursor-pointer transition-colors"
               >
                 Đăng nhập ngay
-              </Link>
+              </button>
+              <button
+                type="button"
+                onClick={() => saveDraftAndNavigateAuth("/dang-ky")}
+                className="flex-1 py-2.5 rounded-full border border-[#3E5C3B] text-[#3E5C3B] hover:bg-[#3E5C3B] hover:text-white text-sm font-semibold cursor-pointer transition-colors"
+              >
+                Tạo tài khoản mới
+              </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowAuthModal(false)}
+              className="text-xs text-[#8C9488] hover:text-[#1E231D] cursor-pointer"
+            >
+              Để sau, tiếp tục xem
+            </button>
           </div>
         </div>
       )}

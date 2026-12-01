@@ -56,7 +56,9 @@ export async function handlePaymentWebhook(req, res) {
 
     let sandboxUser = null;
     if (!isSecretValid) {
-      const isSandboxEnabled = process.env.ENABLE_PAYMENT_SANDBOX === "true";
+      // BẢO MẬT: Tuyệt đối vô hiệu hóa chế độ Sandbox giả lập thanh toán trong môi trường production
+      const isSandboxEnabled =
+        process.env.NODE_ENV !== "production" && process.env.ENABLE_PAYMENT_SANDBOX === "true";
       const authHeader = req.headers.authorization || "";
       const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
       if (isSandboxEnabled && token) {
@@ -69,7 +71,7 @@ export async function handlePaymentWebhook(req, res) {
 
       if (!sandboxUser) {
         return res.status(401).json({
-          error: "Từ chối truy cập Webhook: Thiếu khóa xác thực x-webhook-secret hoặc phiên đăng nhập hợp lệ.",
+          error: "Từ chối truy cập Webhook: Thiếu khóa xác thực x-webhook-secret hợp lệ.",
         });
       }
     }

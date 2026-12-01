@@ -44,33 +44,49 @@ export default function NotificationBell() {
     const token = localStorage.getItem(TOKEN_KEY);
     if (!token) return undefined;
 
-    const apiBase = import.meta.env.VITE_API_URL || "";
-    const streamUrl = `${apiBase}/api/notifications/stream?token=${encodeURIComponent(token)}`;
-    const es = new EventSource(streamUrl);
+    let cancelled = false;
+    let es = null;
 
-    es.addEventListener("connected", () => {
-      setSseConnected(true);
-    });
-
-    es.addEventListener("notification", (event) => {
+    const connectStream = async () => {
       try {
-        const item = JSON.parse(event.data);
-        setNotifications((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 30));
-        setUnreadCount((c) => c + 1);
-        setLiveToast(item);
-        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-        toastTimerRef.current = setTimeout(() => setLiveToast(null), 5000);
-      } catch {
-        // Ignore malformed event
-      }
-    });
+        const res = await axiosClient.post("/api/notifications/stream-token");
+        const streamToken = res.data?.streamToken;
+        if (cancelled || !streamToken) return;
 
-    es.onerror = () => {
-      setSseConnected(false);
+        const apiBase = import.meta.env.VITE_API_URL || "";
+        const streamUrl = `${apiBase}/api/notifications/stream?token=${encodeURIComponent(streamToken)}`;
+        es = new EventSource(streamUrl);
+
+        es.addEventListener("connected", () => {
+          setSseConnected(true);
+        });
+
+        es.addEventListener("notification", (event) => {
+          try {
+            const item = JSON.parse(event.data);
+            setNotifications((prev) => [item, ...prev.filter((x) => x.id !== item.id)].slice(0, 30));
+            setUnreadCount((c) => c + 1);
+            setLiveToast(item);
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = setTimeout(() => setLiveToast(null), 5000);
+          } catch {
+            // Ignore malformed event
+          }
+        });
+
+        es.onerror = () => {
+          setSseConnected(false);
+        };
+      } catch {
+        setSseConnected(false);
+      }
     };
 
+    connectStream();
+
     return () => {
-      es.close();
+      cancelled = true;
+      if (es) es.close();
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, [fetchList]);

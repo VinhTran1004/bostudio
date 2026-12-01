@@ -219,3 +219,56 @@ export function getAlbumCompletedEmail({ customerName, albumTitle, photosCount }
     noteHtml: `Đăng nhập vào tài khoản để tải từng bức ảnh hoặc tải trọn bộ file nén (.ZIP).`,
   });
 }
+
+export function getPasswordResetOtpEmail({ fullName, otp, expiresMinutes = 15 }) {
+  const safeName = escapeHtml(fullName || "bạn");
+  const safeOtp = escapeHtml(otp);
+
+  const bodyHtml = `
+    <h2 class="greeting">Chào ${safeName},</h2>
+    <p style="font-size: 14px; color: #4F564D; margin-bottom: 20px;">
+      Bơ Studio vừa nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn. Vui lòng nhập mã xác thực gồm 6 chữ số bên dưới trên trang Quên mật khẩu:
+    </p>
+    <div style="background-color: #FAF9F5; border: 2px dashed #8B9E7B; border-radius: 16px; padding: 22px; text-align: center; margin: 20px 0;">
+      <p style="font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #8C9488; margin: 0 0 8px 0;">Mã xác thực OTP (Dùng 1 lần)</p>
+      <p style="font-size: 34px; font-weight: 700; letter-spacing: 8px; color: #3E5C3B; font-family: 'Courier New', monospace; margin: 0;">${safeOtp}</p>
+      <p style="font-size: 12px; color: #E07A5F; font-weight: 600; margin: 10px 0 0 0;">Mã có hiệu lực trong ${expiresMinutes} phút</p>
+    </div>
+    <p style="font-size: 13px; color: #4F564D; line-height: 1.6;">
+      Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này — mật khẩu hiện tại của bạn vẫn hoàn toàn an toàn. Tuyệt đối không chia sẻ mã OTP cho bất kỳ ai.
+    </p>
+  `;
+
+  return wrapStudioEmailLayout({
+    title: `[Bơ Studio] Mã xác thực khôi phục mật khẩu: ${safeOtp}`,
+    preheader: `Mã OTP đặt lại mật khẩu của bạn là ${safeOtp} (hết hạn sau ${expiresMinutes} phút).`,
+    bodyHtml,
+    ctaText: "Mở trang đặt lại mật khẩu",
+    ctaUrl: `${BASE_URL}/quen-mat-khau`,
+  });
+}
+
+export function getGoogleAccountResetNoticeEmail({ fullName }) {
+  const safeName = escapeHtml(fullName || "bạn");
+
+  const bodyHtml = `
+    <h2 class="greeting">Chào ${safeName},</h2>
+    <p style="font-size: 14px; color: #4F564D; margin-bottom: 18px; line-height: 1.6;">
+      Chúng tôi nhận được yêu cầu khôi phục mật khẩu cho địa chỉ email này tại <strong>Bơ Studio</strong>.
+    </p>
+    <div class="info-card" style="border-left: 4px solid #3E5C3B;">
+      <p style="font-size: 14px; color: #1E231D; margin: 0; line-height: 1.6;">
+        Tài khoản của bạn được tạo bằng phương thức <strong>Đăng nhập với Google</strong> nên không sử dụng mật khẩu riêng tại Bơ Studio. Bạn chỉ cần bấm nút <strong>"Tiếp tục với Google"</strong> trên trang Đăng nhập để truy cập an toàn.
+      </p>
+    </div>
+  `;
+
+  return wrapStudioEmailLayout({
+    title: `[Bơ Studio] Hướng dẫn đăng nhập tài khoản Google của bạn`,
+    preheader: `Tài khoản Bơ Studio của bạn đăng nhập bằng Google.`,
+    bodyHtml,
+    ctaText: "Đi tới trang Đăng nhập",
+    ctaUrl: `${BASE_URL}/dang-nhap`,
+    noteHtml: `Nếu bạn không gửi yêu cầu này, bạn có thể bỏ qua email một cách an toàn.`,
+  });
+}

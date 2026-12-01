@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
+import { useToast } from "../../context/ToastContext";
 import BookingCalendarView from "../../components/admin/BookingCalendarView";
 import { Calendar, Clock, ImageIcon, List, CalendarDays } from "lucide-react";
 
@@ -15,6 +16,7 @@ const STATUS_MAP = {
 };
 
 export default function PhotographerSchedulePage() {
+  const toast = useToast();
   const [bookings, setBookings] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [viewMode, setViewMode] = useState("calendar");
@@ -37,10 +39,11 @@ export default function PhotographerSchedulePage() {
 
   const handleTransition = async (id, status) => {
     try {
-      await axiosClient.patch(`/api/photographer/bookings/${id}/status`, { status });
+      const res = await axiosClient.patch(`/api/photographer/bookings/${id}/status`, { status });
+      toast.success(res.data?.message || "Đã cập nhật tiến độ ca chụp.");
       fetchData();
     } catch (err) {
-      alert(err?.response?.data?.error || "Không thể cập nhật tiến độ ca chụp.");
+      toast.error(err?.response?.data?.error || "Không thể cập nhật tiến độ ca chụp.");
     }
   };
 

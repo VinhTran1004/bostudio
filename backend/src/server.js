@@ -22,6 +22,7 @@ const FRONTEND_DIST = path.resolve(__dirname, "..", "..", "frontend", "dist");
 const FRONTEND_INDEX = path.join(FRONTEND_DIST, "index.html");
 
 const app = express();
+app.disable("x-powered-by");
 const PORT = Number(process.env.PORT) || 5000;
 const IS_VERCEL = Boolean(process.env.VERCEL);
 
@@ -52,8 +53,9 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: "20mb" }));
-app.use(express.urlencoded({ extended: true, limit: "20mb" }));
+// Giới hạn payload JSON ở mức an toàn 1MB (upload ảnh đi qua luồng multipart của Multer riêng)
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 // Phục vụ tệp ảnh tĩnh tại /uploads
 app.use("/uploads", express.static(UPLOAD_ROOT));
@@ -79,13 +81,20 @@ if (fs.existsSync(FRONTEND_INDEX)) {
   });
 }
 
-// Xử lý lỗi toàn cục (bao gồm lỗi Multer)
+// Xử lý lỗi toàn cục (bao gồm lỗi Multer — không để lộ thông tin nội bộ ra response production)
 app.use((err, req, res, next) => {
   console.error("Unhandled Express Error:", err);
   if (err?.code === "LIMIT_FILE_SIZE") {
     return res.status(400).json({ success: false, error: "Kích thước tệp vượt quá giới hạn 15MB." });
   }
-  return res.status(500).json({ success: false, error: err?.message || "Lỗi máy chủ nội bộ." });
+  if (err?.type === "entity.too.large") {
+    return res.status(413).json({ success: false, error: "Dữ liệu gửi lên vượt quá giới hạn cho phép." });
+  }
+  const safeMessage =
+    process.env.NODE_ENV === "production"
+      ? "Đã xảy ra lỗi máy chủ nội bộ. Vui lòng thử lại sau."
+      : err?.message || "Lỗi máy chủ nội bộ.";
+  return res.status(err?.statusCode || 500).json({ success: false, error: safeMessage });
 });
 
 if (!IS_VERCEL) {

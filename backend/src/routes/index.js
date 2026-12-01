@@ -12,6 +12,7 @@ import { uploadImages } from "../controllers/upload.controller.js";
 import { handlePaymentWebhook } from "../controllers/webhook.controller.js";
 import { createReview } from "../controllers/review.controller.js";
 import {
+  issueNotificationStreamToken,
   streamNotifications,
   getNotifications,
   markNotificationRead,
@@ -27,10 +28,11 @@ router.get("/health", async (req, res) => {
     await pool.query("SELECT 1");
     return res.json({ success: true, status: "OK", database: "connected" });
   } catch (err) {
+    console.error("[Health Check DB Error]:", err?.message || err);
     return res.status(500).json({
       success: false,
       status: "ERROR",
-      error: err?.message || err?.code || "Không thể kết nối MySQL (hãy kiểm tra XAMPP/MySQL đã bật chưa).",
+      error: "Không thể kết nối cơ sở dữ liệu lúc này.",
     });
   }
 });
@@ -46,6 +48,7 @@ router.use("/photographer", photographerRoutes);
 router.post("/reviews", verifyToken, createReview);
 
 // Thông báo thời gian thực (SSE & REST)
+router.post("/notifications/stream-token", verifyToken, issueNotificationStreamToken);
 router.get("/notifications/stream", streamNotifications);
 router.get("/notifications", verifyToken, getNotifications);
 router.patch("/notifications/read-all", verifyToken, markAllNotificationsRead);

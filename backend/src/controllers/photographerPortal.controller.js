@@ -107,7 +107,10 @@ export async function updateMyBookingProgress(req, res) {
     };
 
     const [rows] = await pool.query(
-      `SELECT id, photographer_id, status FROM bookings WHERE id = ? LIMIT 1`,
+      `SELECT b.id, b.photographer_id, b.status, a.id AS album_id
+       FROM bookings b
+       LEFT JOIN albums a ON a.booking_id = b.id
+       WHERE b.id = ? LIMIT 1`,
       [id]
     );
     const booking = rows[0];
@@ -127,6 +130,19 @@ export async function updateMyBookingProgress(req, res) {
         success: false,
         error: `Nhiếp ảnh gia không được phép chuyển trạng thái từ "${booking.status}" sang "${newStatus}".`,
       });
+    }
+
+    if (newStatus === "CHO_DUYET_ANH") {
+      const [photoCountRows] = booking.album_id
+        ? await pool.query(`SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ?`, [booking.album_id])
+        : [[{ cnt: 0 }]];
+      if (Number(photoCountRows[0]?.cnt || 0) === 0) {
+        return res.status(400).json({
+          success: false,
+          error:
+            "Vui lòng vào Album tải lên ít nhất 1 ảnh gốc trước — hệ thống sẽ tự động chuyển đơn sang Chờ khách duyệt ảnh và gửi thông báo cho khách.",
+        });
+      }
     }
 
     await pool.query(`UPDATE bookings SET status = ? WHERE id = ?`, [newStatus, id]);

@@ -6,6 +6,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { pool } from "../config/db.js";
 import { deleteUploadedFile } from "../utils/fileStorage.js";
+import { generateUniqueSlug } from "../utils/slug.js";
 
 /**
  * GET /api/concepts
@@ -13,7 +14,7 @@ import { deleteUploadedFile } from "../utils/fileStorage.js";
 export async function getConcepts(req, res) {
   try {
     const [rows] = await pool.query(
-      `SELECT c.*, s.name AS service_name, s.base_price AS service_base_price, s.duration AS service_duration
+      `SELECT c.*, s.slug AS service_slug, s.name AS service_name, s.base_price AS service_base_price, s.duration AS service_duration
        FROM concepts c
        INNER JOIN services s ON s.id = c.service_id
        ORDER BY c.created_at DESC`
@@ -21,7 +22,9 @@ export async function getConcepts(req, res) {
 
     const data = rows.map((c) => ({
       id: c.id,
+      slug: c.slug || c.id,
       serviceId: c.service_id,
+      serviceSlug: c.service_slug || c.service_id,
       serviceName: c.service_name,
       serviceBasePrice: Number(c.service_base_price),
       serviceDuration: c.service_duration,
@@ -41,17 +44,17 @@ export async function getConcepts(req, res) {
 }
 
 /**
- * GET /api/concepts/:id
+ * GET /api/concepts/:id (Hỗ trợ tra cứu theo cả Friendly Slug lẫn UUID)
  */
 export async function getConceptById(req, res) {
   try {
     const { id } = req.params;
     const [rows] = await pool.query(
-      `SELECT c.*, s.name AS service_name, s.base_price AS service_base_price, s.duration AS service_duration, s.description AS service_description
+      `SELECT c.*, s.slug AS service_slug, s.name AS service_name, s.base_price AS service_base_price, s.duration AS service_duration, s.description AS service_description
        FROM concepts c
        INNER JOIN services s ON s.id = c.service_id
-       WHERE c.id = ? LIMIT 1`,
-      [id]
+       WHERE c.slug = ? OR c.id = ? LIMIT 1`,
+      [id, id]
     );
 
     const c = rows[0];
@@ -62,14 +65,16 @@ export async function getConceptById(req, res) {
     // Lấy thêm các concept khác cùng dịch vụ
     const [relatedRows] = await pool.query(
       `SELECT * FROM concepts WHERE service_id = ? AND id <> ? ORDER BY created_at ASC`,
-      [c.service_id, id]
+      [c.service_id, c.id]
     );
 
     return res.json({
       success: true,
       data: {
         id: c.id,
+        slug: c.slug || c.id,
         serviceId: c.service_id,
+        serviceSlug: c.service_slug || c.service_id,
         name: c.name,
         description: c.description,
         location: c.location,
@@ -78,6 +83,7 @@ export async function getConceptById(req, res) {
         createdAt: c.created_at,
         service: {
           id: c.service_id,
+          slug: c.service_slug || c.service_id,
           name: c.service_name,
           basePrice: Number(c.service_base_price),
           duration: c.service_duration,
@@ -85,7 +91,9 @@ export async function getConceptById(req, res) {
         },
         relatedConcepts: relatedRows.map((r) => ({
           id: r.id,
+          slug: r.slug || r.id,
           serviceId: r.service_id,
+          serviceSlug: c.service_slug || c.service_id,
           name: r.name,
           description: r.description,
           location: r.location,
@@ -117,12 +125,15 @@ export async function createConcept(req, res) {
     }
 
     const id = uuidv4();
+    const cleanName = String(name).trim();
+    const slug = await generateUniqueSlug(pool, "concepts", cleanName);
     await pool.query(
-      `INSERT INTO concepts (id, service_id, name, description, location, extra_price, image_url) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO concepts (id, slug, service_id, name, description, location, extra_price, image_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
+        slug,
         serviceId,
-        String(name).trim(),
+        cleanName,
         String(description || "").trim(),
         location || "Bơ Studio & Ngoại cảnh",
         Number(extraPrice) || 0,
@@ -132,8 +143,8 @@ export async function createConcept(req, res) {
 
     return res.status(201).json({
       success: true,
-      message: `Thêm concept "${String(name).trim()}"thành công!`,
-      data: { id },
+      message: `Thêm concept "${cleanName}" thành công!`,
+      data: { id, slug },
     });
   } catch (error) {
     console.error("Lỗi createConcept:", error);
@@ -154,11 +165,14 @@ export async function updateConcept(req, res) {
       return res.status(404).json({ success: false, error: "Concept không tồn tại." });
     }
 
+    const cleanName = String(name || "").trim();
+    const slug = await generateUniqueSlug(pool, "concepts", cleanName, id);
     await pool.query(
-      `UPDATE concepts SET service_id = ?, name = ?, description = ?, location = ?, extra_price = ?, image_url = ? WHERE id = ?`,
+      `UPDATE concepts SET slug = ?, service_id = ?, name = ?, description = ?, location = ?, extra_price = ?, image_url = ? WHERE id = ?`,
       [
+        slug,
         serviceId,
-        String(name || "").trim(),
+        cleanName,
         String(description || "").trim(),
         location || oldRows[0].location || "Bơ Studio & Ngoại cảnh",
         Number(extraPrice) || 0,

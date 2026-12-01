@@ -1,25 +1,41 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Camera, AlertCircle, Calendar, Sparkles, ShieldCheck } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Camera, AlertCircle, Calendar, Sparkles, ShieldCheck, Eye, EyeOff } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useAuth } from "../../context/AuthContext";
 import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
+import CaptchaBox from "../../components/auth/CaptchaBox";
+import { getSafeInternalRedirect, getPostAuthDestination } from "../../utils/authRedirect";
 
 export default function RegisterPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const safeRedirect = getSafeInternalRedirect(searchParams.get("redirect"));
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [captchaId, setCaptchaId] = useState("");
+  const [captchaAnswer, setCaptchaAnswer] = useState("");
+  const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const handleCaptchaChange = useCallback(({ captchaId: nextId, captchaAnswer: nextAns }) => {
+    setCaptchaId(nextId);
+    setCaptchaAnswer(nextAns);
+  }, []);
+
   useEffect(() => {
-    if (user) navigate("/tai-khoan", { replace: true });
-  }, [user, navigate]);
+    if (user) {
+      navigate(getPostAuthDestination(user, safeRedirect), { replace: true });
+    }
+  }, [user, safeRedirect, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -32,12 +48,15 @@ export default function RegisterPage() {
         phone,
         password,
         confirmPassword,
+        captchaId,
+        captchaAnswer,
       });
       if (res.data?.success && res.data.token) {
         login(res.data.token, res.data.user);
-        navigate("/", { replace: true });
+        navigate(getPostAuthDestination(res.data.user, safeRedirect), { replace: true });
       }
     } catch (err) {
+      setCaptchaRefreshKey((k) => k + 1);
       setError(err?.response?.data?.error || "Đăng ký thất bại.");
     } finally {
       setLoading(false);
@@ -151,27 +170,53 @@ export default function RegisterPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
                     <label className="block text-xs font-semibold text-[#1E231D] mb-1">Mật khẩu *</label>
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Ít nhất 6 ký tự"
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Ít nhất 8 ký tự (gồm chữ và số)"
+                        className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                        className="absolute inset-y-0 right-0 px-3 flex items-center text-[#8C9488] hover:text-[#3E5C3B] cursor-pointer transition-colors"
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#1E231D] mb-1">Xác nhận mật khẩu *</label>
-                    <input
-                      type="password"
-                      required
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Nhập lại mật khẩu"
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showConfirmPassword ? "text" : "password"}
+                        required
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Nhập lại mật khẩu"
+                        className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword((prev) => !prev)}
+                        aria-label={showConfirmPassword ? "Ẩn mật khẩu xác nhận" : "Hiện mật khẩu xác nhận"}
+                        className="absolute inset-y-0 right-0 px-3 flex items-center text-[#8C9488] hover:text-[#3E5C3B] cursor-pointer transition-colors"
+                      >
+                        {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
+                <CaptchaBox
+                  value={captchaAnswer}
+                  onChange={handleCaptchaChange}
+                  refreshSignal={captchaRefreshKey}
+                  label="Mã xác nhận chống tạo tài khoản tự động *"
+                />
                 <button
                   type="submit"
                   disabled={loading}
@@ -181,11 +226,14 @@ export default function RegisterPage() {
                 </button>
               </form>
 
-              <GoogleAuthButton redirectTo="/" text="signup_with" onError={setError} />
+              <GoogleAuthButton redirectTo={safeRedirect || "/tai-khoan?tab=bookings"} text="signup_with" onError={setError} />
 
               <p className="text-center text-xs text-[#4F564D] pt-1">
                 Đã có tài khoản?{" "}
-                <Link to="/dang-nhap" className="text-[#E07A5F] font-bold hover:underline">
+                <Link
+                  to={safeRedirect ? `/dang-nhap?redirect=${encodeURIComponent(safeRedirect)}` : "/dang-nhap"}
+                  className="text-[#E07A5F] font-bold hover:underline"
+                >
                   Đăng nhập
                 </Link>
               </p>

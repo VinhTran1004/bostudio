@@ -4,6 +4,7 @@
  */
 
 import { pool } from "./db.js";
+import { generateUniqueSlug } from "../utils/slug.js";
 
 async function addColumnIfMissing(tableName, columnName, columnDef) {
   const [rows] = await pool.query(
@@ -89,11 +90,34 @@ export async function ensureSchemaUpgrades() {
     await addColumnIfMissing("photos", "revision_note", "TEXT NULL");
     await addColumnIfMissing("photos", "original_watermark_url", "VARCHAR(500) NULL");
 
-    // 4. Hỗ trợ đăng nhập & đăng ký bằng tài khoản Google (OAuth 2.0)
+    // 4. Hỗ trợ đăng nhập & đăng ký bằng tài khoản Google (OAuth 2.0) + Thu hồi JWT khi đổi mật khẩu + Quên mật khẩu OTP
     await addColumnIfMissing("users", "google_id", "VARCHAR(191) NULL UNIQUE");
     await addColumnIfMissing("users", "auth_provider", "ENUM('LOCAL', 'GOOGLE') NOT NULL DEFAULT 'LOCAL'");
     await addColumnIfMissing("users", "avatar_url", "VARCHAR(500) NULL");
+    await addColumnIfMissing("users", "password_changed_at", "DATETIME(3) NULL");
+    await addColumnIfMissing("users", "reset_token_hash", "VARCHAR(64) NULL");
+    await addColumnIfMissing("users", "reset_token_expires", "DATETIME(3) NULL");
     await pool.query("ALTER TABLE `users` MODIFY COLUMN `password_hash` VARCHAR(255) NULL");
+
+    // 4b. Friendly Slug URL cho 3 thực thể công khai (che khóa chính UUID trên URL công khai & chuẩn SEO)
+    await addColumnIfMissing("services", "slug", "VARCHAR(191) NULL UNIQUE");
+    await addColumnIfMissing("concepts", "slug", "VARCHAR(191) NULL UNIQUE");
+    await addColumnIfMissing("photographers", "slug", "VARCHAR(191) NULL UNIQUE");
+
+    const backfillConfigs = [
+      { table: "services", nameCol: "name" },
+      { table: "concepts", nameCol: "name" },
+      { table: "photographers", nameCol: "full_name" },
+    ];
+    for (const cfg of backfillConfigs) {
+      const [missingRows] = await pool.query(
+        `SELECT id, \`${cfg.nameCol}\` AS label FROM \`${cfg.table}\` WHERE slug IS NULL OR slug = ''`
+      );
+      for (const row of missingRows) {
+        const slug = await generateUniqueSlug(pool, cfg.table, row.label, row.id);
+        await pool.query(`UPDATE \`${cfg.table}\` SET slug = ? WHERE id = ?`, [slug, row.id]);
+      }
+    }
 
     // 5. Bảng Đánh giá & Chấm điểm 5 sao xác thực (Verified Review — chỉ cho đơn HOAN_THANH, mỗi đơn 1 lần)
     await pool.query(`

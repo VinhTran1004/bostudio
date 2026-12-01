@@ -1,18 +1,20 @@
-import { Suspense, lazy } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Suspense, lazy, useEffect } from "react";
+import { Routes, Route, useLocation } from "react-router-dom";
 import ClientLayout from "./components/layout/ClientLayout";
 import HomePage from "./pages/client/HomePage";
-import { ProtectedRoute, AdminRoute, PhotographerRoute } from "./components/common/ProtectedRoute";
+import { CustomerRoute, AdminRoute, PhotographerRoute } from "./components/common/ProtectedRoute";
 
 // Lazy-loaded Client Pages (giữ HomePage nạp tức thì để tối ưu LCP trang chủ)
 const ServicesPage = lazy(() => import("./pages/client/ServicesPage"));
 const ServiceDetailPage = lazy(() => import("./pages/client/ServiceDetailPage"));
+const ServiceConceptsPage = lazy(() => import("./pages/client/ServiceConceptsPage"));
 const ConceptDetailPage = lazy(() => import("./pages/client/ConceptDetailPage"));
 const GalleryPage = lazy(() => import("./pages/client/GalleryPage"));
 const PhotographersPage = lazy(() => import("./pages/client/PhotographersPage"));
 const BookingPage = lazy(() => import("./pages/client/BookingPage"));
 const LoginPage = lazy(() => import("./pages/client/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/client/RegisterPage"));
+const ForgotPasswordPage = lazy(() => import("./pages/client/ForgotPasswordPage"));
 const AccountPage = lazy(() => import("./pages/client/AccountPage"));
 const NotFoundPage = lazy(() => import("./pages/client/NotFoundPage"));
 
@@ -46,27 +48,38 @@ function RouteFallback() {
   );
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <Suspense fallback={<RouteFallback />}>
+      <ScrollToTop />
       <Routes>
         {/* Tuyến đường Khách hàng */}
         <Route element={<ClientLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/dich-vu" element={<ServicesPage />} />
           <Route path="/dich-vu/:id" element={<ServiceDetailPage />} />
+          <Route path="/dich-vu/:id/concepts" element={<ServiceConceptsPage />} />
           <Route path="/dich-vu/:id/concept/:conceptId" element={<ConceptDetailPage />} />
           <Route path="/gallery" element={<GalleryPage />} />
           <Route path="/nhiep-anh-gia" element={<PhotographersPage />} />
           <Route path="/dat-lich" element={<BookingPage />} />
           <Route path="/dang-nhap" element={<LoginPage />} />
           <Route path="/dang-ky" element={<RegisterPage />} />
+          <Route path="/quen-mat-khau" element={<ForgotPasswordPage />} />
           <Route
             path="/tai-khoan"
             element={
-              <ProtectedRoute>
+              <CustomerRoute>
                 <AccountPage />
-              </ProtectedRoute>
+              </CustomerRoute>
             }
           />
           <Route path="*" element={<NotFoundPage />} />

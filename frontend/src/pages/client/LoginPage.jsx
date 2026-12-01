@@ -1,75 +1,97 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Camera, AlertCircle, ShieldCheck, Clock, Image as ImageIcon, User, Shield } from "lucide-react";
+import { Camera, AlertCircle, ShieldCheck, Clock, Image as ImageIcon, User, Shield, Eye, EyeOff } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useAuth } from "../../context/AuthContext";
 import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
+import CaptchaBox from "../../components/auth/CaptchaBox";
+import { STUDIO_IMAGES } from "../../data/studioShowcase";
+import { getSafeInternalRedirect, getPostAuthDestination } from "../../utils/authRedirect";
 
-const DEMO_ACCOUNTS = [
-  {
-    role: "CUSTOMER",
-    label: "Khách hàng",
-    email: "khachhang@gmail.com",
-    password: "123456789",
-    icon: User,
-  },
-  {
-    role: "PHOTOGRAPHER",
-    label: "Nhiếp ảnh gia",
-    email: "thoanh@gmail.com",
-    password: "123456789",
-    icon: Camera,
-  },
-  {
-    role: "ADMIN",
-    label: "Quản trị viên",
-    email: "admin@gmail.com",
-    password: "123456789",
-    icon: Shield,
-  },
-];
+const SHOW_DEMO_ACCOUNTS =
+  import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_ACCOUNTS === "true";
+
+const DEMO_ACCOUNTS = SHOW_DEMO_ACCOUNTS
+  ? [
+      {
+        role: "CUSTOMER",
+        label: "Khách hàng",
+        email: "khachhang@gmail.com",
+        password: "123456789",
+        icon: User,
+      },
+      {
+        role: "PHOTOGRAPHER",
+        label: "Nhiếp ảnh gia",
+        email: "thoanh@gmail.com",
+        password: "123456789",
+        icon: Camera,
+      },
+      {
+        role: "ADMIN",
+        label: "Quản trị viên",
+        email: "admin@gmail.com",
+        password: "123456789",
+        icon: Shield,
+      },
+    ]
+  : [];
 
 export default function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const redirectTo = searchParams.get("redirect") || "/";
+  const safeRedirect = getSafeInternalRedirect(searchParams.get("redirect"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [requireCaptcha, setRequireCaptcha] = useState(false);
+  const [captchaId, setCaptchaId] = useState("");
+  const [captchaAnswer, setCaptchaAnswer] = useState("");
+  const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [quickRole, setQuickRole] = useState("");
 
+  const handleCaptchaChange = useCallback(({ captchaId: nextId, captchaAnswer: nextAns }) => {
+    setCaptchaId(nextId);
+    setCaptchaAnswer(nextAns);
+  }, []);
+
   useEffect(() => {
     if (user) {
-      if (user.role === "ADMIN") navigate("/admin", { replace: true });
-      else if (user.role === "PHOTOGRAPHER") navigate("/photographer", { replace: true });
-      else navigate("/tai-khoan", { replace: true });
+      navigate(getPostAuthDestination(user, safeRedirect), { replace: true });
     }
-  }, [user, navigate]);
+  }, [user, safeRedirect, navigate]);
 
   const performLogin = async (loginEmail, loginPassword, roleTag = "") => {
     setError("");
     setLoading(true);
     setQuickRole(roleTag);
     try {
-      const res = await axiosClient.post("/api/auth/login", {
+      const payload = {
         email: loginEmail,
         password: loginPassword,
-      });
+      };
+      if (requireCaptcha) {
+        payload.captchaId = captchaId;
+        payload.captchaAnswer = captchaAnswer;
+      }
+      const res = await axiosClient.post("/api/auth/login", payload);
       if (res.data?.success && res.data.token) {
         login(res.data.token, res.data.user);
-        if (res.data.user.role === "ADMIN") {
-          navigate("/admin", { replace: true });
-        } else if (res.data.user.role === "PHOTOGRAPHER") {
-          navigate("/photographer", { replace: true });
-        } else {
-          navigate(redirectTo, { replace: true });
-        }
+        navigate(getPostAuthDestination(res.data.user, safeRedirect), { replace: true });
       }
     } catch (err) {
-      setError(err?.response?.data?.error || "Đăng nhập thất bại. Vui lòng thử lại.");
+      const resData = err?.response?.data;
+      if (resData?.requireCaptcha) {
+        setRequireCaptcha(true);
+        setCaptchaRefreshKey((k) => k + 1);
+      } else if (requireCaptcha) {
+        setCaptchaRefreshKey((k) => k + 1);
+      }
+      setError(resData?.error || "Đăng nhập thất bại. Vui lòng thử lại.");
     } finally {
       setLoading(false);
       setQuickRole("");
@@ -94,9 +116,9 @@ export default function LoginPage() {
           {/* Cột trái: Ảnh chân dung Editorial */}
           <div className="hidden lg:flex lg:col-span-6 relative rounded-2xl overflow-hidden border border-[#DDD8CC] bg-[#3E5C3B] min-h-[560px]">
             <img
-              src="https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=900&q=85"
-              alt="Chân dung ánh sáng tự nhiên tại Bơ Studio"
-              className="absolute inset-0 w-full h-full object-cover object-top"
+              src={STUDIO_IMAGES.loginEditorial}
+              alt="Không gian chụp ảnh nghệ thuật tại Bơ Studio"
+              className="absolute inset-0 w-full h-full object-cover object-center"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#1E231D]/90 via-[#1E231D]/35 to-transparent" />
 
@@ -169,16 +191,42 @@ export default function LoginPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#1E231D] mb-1.5">Mật khẩu *</label>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu của bạn"
-                    className="w-full px-4 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
-                  />
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-semibold text-[#1E231D]">Mật khẩu *</label>
+                    <Link
+                      to="/quen-mat-khau"
+                      className="text-xs font-semibold text-[#3E5C3B] hover:text-[#E07A5F] hover:underline transition-colors"
+                    >
+                      Quên mật khẩu?
+                    </Link>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Nhập mật khẩu của bạn"
+                      className="w-full pl-4 pr-10 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                      className="absolute inset-y-0 right-0 px-3 flex items-center text-[#8C9488] hover:text-[#3E5C3B] cursor-pointer transition-colors"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
+                {requireCaptcha && (
+                  <CaptchaBox
+                    value={captchaAnswer}
+                    onChange={handleCaptchaChange}
+                    refreshSignal={captchaRefreshKey}
+                    label="Xác nhận bảo mật (bật tự động sau 3 lần sai) *"
+                  />
+                )}
                 <button
                   type="submit"
                   disabled={loading}
@@ -188,38 +236,43 @@ export default function LoginPage() {
                 </button>
               </form>
 
-              {/* Khu vực đăng nhập nhanh cho 3 phân quyền để giảng viên kiểm thử */}
-              <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#DDD8CC] space-y-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#3E5C3B] text-center">
-                  Trải nghiệm nhanh theo phân quyền
-                </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {DEMO_ACCOUNTS.map((acc) => {
-                    const Icon = acc.icon;
-                    const isThisLoading = loading && quickRole === acc.role;
-                    return (
-                      <button
-                        key={acc.role}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => handleQuickLogin(acc)}
-                        className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-white hover:bg-[#3E5C3B] hover:text-white text-[#1E231D] border border-[#DDD8CC] hover:border-[#3E5C3B] disabled:opacity-50 transition-all cursor-pointer group"
-                      >
-                        <Icon className="w-4 h-4 text-[#3E5C3B] group-hover:text-white transition-colors" />
-                        <span className="text-[11px] font-semibold leading-tight text-center">
-                          {isThisLoading ? "Đang vào..." : acc.label}
-                        </span>
-                      </button>
-                    );
-                  })}
+              {/* Khu vực đăng nhập nhanh cho 3 phân quyền (chỉ bật ở môi trường dev/demo, tự ẩn khi build production) */}
+              {SHOW_DEMO_ACCOUNTS && DEMO_ACCOUNTS.length > 0 && (
+                <div className="p-4 rounded-xl bg-[#FAF9F5] border border-[#DDD8CC] space-y-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#3E5C3B] text-center">
+                    Trải nghiệm nhanh theo phân quyền
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {DEMO_ACCOUNTS.map((acc) => {
+                      const Icon = acc.icon;
+                      const isThisLoading = loading && quickRole === acc.role;
+                      return (
+                        <button
+                          key={acc.role}
+                          type="button"
+                          disabled={loading}
+                          onClick={() => handleQuickLogin(acc)}
+                          className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg bg-white hover:bg-[#3E5C3B] hover:text-white text-[#1E231D] border border-[#DDD8CC] hover:border-[#3E5C3B] disabled:opacity-50 transition-all cursor-pointer group"
+                        >
+                          <Icon className="w-4 h-4 text-[#3E5C3B] group-hover:text-white transition-colors" />
+                          <span className="text-[11px] font-semibold leading-tight text-center">
+                            {isThisLoading ? "Đang vào..." : acc.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <GoogleAuthButton redirectTo={redirectTo} text="signin_with" onError={setError} />
+              <GoogleAuthButton redirectTo={safeRedirect || "/tai-khoan?tab=bookings"} text="signin_with" onError={setError} />
 
               <p className="text-center text-xs text-[#4F564D] pt-2">
                 Chưa có tài khoản?{" "}
-                <Link to="/dang-ky" className="text-[#3E5C3B] font-bold hover:underline">
+                <Link
+                  to={safeRedirect ? `/dang-ky?redirect=${encodeURIComponent(safeRedirect)}` : "/dang-ky"}
+                  className="text-[#3E5C3B] font-bold hover:underline"
+                >
                   Đăng ký ngay
                 </Link>
               </p>

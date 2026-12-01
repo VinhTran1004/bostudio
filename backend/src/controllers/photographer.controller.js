@@ -9,6 +9,7 @@ import { pool, withTransaction, withScheduleLock } from "../config/db.js";
 import { deleteUploadedFile } from "../utils/fileStorage.js";
 import { autoCancelExpiredBookings } from "../utils/scheduling.js";
 import { recordAuditLog } from "../utils/realtime.js";
+import { generateUniqueSlug } from "../utils/slug.js";
 
 /**
  * GET /api/photographers
@@ -28,6 +29,7 @@ export async function getPhotographers(req, res) {
 
     const data = rows.map((p) => ({
       id: p.id,
+      slug: p.slug || p.id,
       fullName: p.full_name,
       specialty: p.specialty,
       experienceYears: Number(p.experience_years),
@@ -107,11 +109,14 @@ export async function createPhotographer(req, res) {
     }
 
     const id = uuidv4();
+    const cleanName = String(fullName).trim();
+    const slug = await generateUniqueSlug(pool, "photographers", cleanName);
     await pool.query(
-      `INSERT INTO photographers (id, full_name, specialty, experience_years, avatar_url, bio) VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO photographers (id, slug, full_name, specialty, experience_years, avatar_url, bio) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
-        String(fullName).trim(),
+        slug,
+        cleanName,
         String(specialty || "").trim(),
         Number(experienceYears) || 1,
         avatarUrl,
@@ -121,8 +126,8 @@ export async function createPhotographer(req, res) {
 
     return res.status(201).json({
       success: true,
-      message: `Thêm thợ ảnh "${String(fullName).trim()}"thành công!`,
-      data: { id },
+      message: `Thêm thợ ảnh "${cleanName}" thành công!`,
+      data: { id, slug },
     });
   } catch (error) {
     console.error("Lỗi createPhotographer:", error);
@@ -138,10 +143,13 @@ export async function updatePhotographer(req, res) {
     const { id } = req.params;
     const { fullName, specialty, experienceYears, avatarUrl, bio } = req.body;
 
+    const cleanName = String(fullName || "").trim();
+    const slug = await generateUniqueSlug(pool, "photographers", cleanName, id);
     await pool.query(
-      `UPDATE photographers SET full_name = ?, specialty = ?, experience_years = ?, avatar_url = ?, bio = ? WHERE id = ?`,
+      `UPDATE photographers SET slug = ?, full_name = ?, specialty = ?, experience_years = ?, avatar_url = ?, bio = ? WHERE id = ?`,
       [
-        String(fullName || "").trim(),
+        slug,
+        cleanName,
         String(specialty || "").trim(),
         Number(experienceYears) || 1,
         avatarUrl,

@@ -1,31 +1,7 @@
-import { Leaf, Camera, Heart, ShieldCheck } from "lucide-react";
+import { CalendarCheck, Camera, Eye, Sparkles, Download } from "lucide-react";
+import { WORKFLOW_STEPS } from "../../data/studioShowcase";
 
-const COMMITMENTS = [
-  {
-    step: "01",
-    Icon: Leaf,
-    title: "Chỉnh màu theo từng bộ ảnh",
-    desc: "Cân chỉnh ánh sáng và sắc độ riêng cho từng gương mặt, không áp bộ lọc công nghiệp.",
-  },
-  {
-    step: "02",
-    Icon: Camera,
-    title: "Thiết bị quang học chuyên dụng",
-    desc: "Hệ thống ống kính chân dung giữ trọn chi tiết làn da và độ chuyển sáng tự nhiên.",
-  },
-  {
-    step: "03",
-    Icon: Heart,
-    title: "Hướng dẫn tạo dáng tự nhiên",
-    desc: "Nhiếp ảnh gia đồng hành suốt buổi chụp, giúp bạn thoải mái kể cả khi lần đầu đứng trước máy.",
-  },
-  {
-    step: "04",
-    Icon: ShieldCheck,
-    title: "Cổng duyệt ảnh trực tuyến",
-    desc: "Xem toàn bộ ảnh gốc có watermark bảo mật, chọn ảnh hậu kỳ và góp ý chỉnh sửa ngay trên web.",
-  },
-];
+const STEP_ICONS = [CalendarCheck, Camera, Eye, Sparkles, Download];
 
 export default function CommitmentBar() {
   return (
@@ -34,35 +10,50 @@ export default function CommitmentBar() {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-10 mb-10 border-b border-[#DDD8CC]">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8B9E7B] mb-2">
-              Tiêu Chuẩn Tại Bơ Studio
+              Quy Trình 5 Bước Minh Bạch
             </p>
             <h2
               className="text-3xl sm:text-4xl font-bold text-[#1E231D]"
               style={{ fontFamily: "'Playfair Display', serif" }}
             >
-              Quy Trình Rõ Ràng Từ Lúc Đặt Lịch Đến Khi Nhận Ảnh
+              Từ Lúc Giữ Ca Chụp Đến Khi Tải Trọn Bộ Ảnh Gốc
             </h2>
           </div>
           <p className="text-sm text-[#4F564D] max-w-md leading-relaxed">
-            Hệ thống điều phối tối đa 2 phòng chụp độc lập trong mỗi khung giờ, tuyệt đối không ghép chung khách, đảm bảo sự riêng tư và tập trung trọn vẹn cho từng khung hình.
+            Hệ thống điều phối tối đa 3 phòng chụp độc lập mỗi khung giờ, tuyệt đối không ghép khách, theo dõi trọn vẹn tiến độ trực tuyến.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10">
-          {COMMITMENTS.map((item) => {
-            const Icon = item.Icon;
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+          {WORKFLOW_STEPS.map((item, idx) => {
+            const Icon = STEP_ICONS[idx] || Camera;
             return (
-              <div key={item.step} className="flex flex-col">
-                <div className="flex items-center justify-between mb-5">
-                  <span className="text-xs font-semibold tracking-widest text-[#8B9E7B] font-mono">
-                    {item.step}
-                  </span>
-                  <div className="w-10 h-10 rounded-xl bg-[#F4F1EA] border border-[#DDD8CC] text-[#3E5C3B] flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
+              <div
+                key={item.step}
+                className="relative bg-white rounded-2xl p-5 border border-[#DDD8CC] flex flex-col justify-between gap-4 hover:border-[#8B9E7B] transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <span className="text-xs font-bold tracking-widest text-[#3E5C3B] font-mono">
+                      BƯỚC {item.step}
+                    </span>
+                    <div className="w-9 h-9 rounded-xl bg-[#F4F1EA] border border-[#DDD8CC] text-[#3E5C3B] flex items-center justify-center">
+                      <Icon className="w-4 h-4" />
+                    </div>
                   </div>
+                  <h3 className="font-bold text-[#1E231D] text-base mb-2 leading-snug">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-[#4F564D] leading-relaxed">
+                    {item.desc}
+                  </p>
                 </div>
-                <h3 className="font-semibold text-[#1E231D] text-base mb-2">{item.title}</h3>
-                <p className="text-sm text-[#4F564D] leading-relaxed">{item.desc}</p>
+
+                <div className="pt-3 border-t border-[#DDD8CC]/70">
+                  <span className="inline-block text-[11px] font-semibold text-[#8B9E7B] uppercase tracking-wider">
+                    {item.meta}
+                  </span>
+                </div>
               </div>
             );
           })}

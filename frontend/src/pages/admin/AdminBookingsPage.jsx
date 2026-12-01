@@ -2,9 +2,11 @@ import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
 import { formatVND } from "../../utils/format";
+import { useToast } from "../../context/ToastContext";
 import BookingCalendarView from "../../components/admin/BookingCalendarView";
+import AdminCreateBookingModal from "../../components/admin/AdminCreateBookingModal";
 import PaginationBar from "../../components/common/PaginationBar";
-import { Calendar, Clock, ImageIcon, XCircle, UserCheck, BadgeCheck, List, CalendarDays } from "lucide-react";
+import { Calendar, Clock, ImageIcon, XCircle, UserCheck, BadgeCheck, List, CalendarDays, Plus } from "lucide-react";
 
 const TABLE_PAGE_SIZE = 10;
 
@@ -19,6 +21,7 @@ const STATUS_MAP = {
 };
 
 export default function AdminBookingsPage() {
+  const toast = useToast();
   const [bookings, setBookings] = useState([]);
   const [photographers, setPhotographers] = useState([]);
   const [leaves, setLeaves] = useState([]);
@@ -30,6 +33,7 @@ export default function AdminBookingsPage() {
   const [newPhotographerId, setNewPhotographerId] = useState("");
   const [cancellingBooking, setCancellingBooking] = useState(null);
   const [cancelReason, setCancelReason] = useState("");
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [tablePage, setTablePage] = useState(1);
 
   const fetchData = useCallback(async () => {
@@ -67,10 +71,11 @@ export default function AdminBookingsPage() {
 
   const handleConfirmDeposit = async (id) => {
     try {
-      await axiosClient.patch(`/api/admin/bookings/${id}/confirm-deposit`);
+      const res = await axiosClient.patch(`/api/admin/bookings/${id}/confirm-deposit`);
+      toast.success(res.data?.message || "Đã duyệt tiền cọc thành công!");
       fetchData();
     } catch (err) {
-      alert(err?.response?.data?.error || "Duyệt cọc thất bại.");
+      toast.error(err?.response?.data?.error || "Duyệt cọc thất bại.");
     }
   };
 
@@ -79,46 +84,50 @@ export default function AdminBookingsPage() {
     const remaining = Number(b.remainingAmount ?? Math.max(0, b.totalPrice - paidAmount));
     if (!confirm(`Xác nhận khách hàng "${b.customerName}" đã thanh toán nốt phần còn lại (${formatVND(remaining)}) — đủ 100%?`)) return;
     try {
-      await axiosClient.patch(`/api/admin/bookings/${b.id}/confirm-full-payment`);
+      const res = await axiosClient.patch(`/api/admin/bookings/${b.id}/confirm-full-payment`);
+      toast.success(res.data?.message || "Đã xác nhận quyết toán đủ 100%!");
       fetchData();
     } catch (err) {
-      alert(err?.response?.data?.error || "Xác nhận quyết toán thất bại.");
+      toast.error(err?.response?.data?.error || "Xác nhận quyết toán thất bại.");
     }
   };
 
   const handleTransition = async (id, status) => {
     try {
-      await axiosClient.patch(`/api/admin/bookings/${id}/status`, { status });
+      const res = await axiosClient.patch(`/api/admin/bookings/${id}/status`, { status });
+      toast.success(res.data?.message || "Đã cập nhật trạng thái đơn.");
       fetchData();
     } catch (err) {
-      alert(err?.response?.data?.error || "Chuyển trạng thái thất bại.");
+      toast.error(err?.response?.data?.error || "Chuyển trạng thái thất bại.");
     }
   };
 
   const handleChangePhotographer = async () => {
     if (!changingBooking || !newPhotographerId) return;
     try {
-      await axiosClient.patch(`/api/admin/bookings/${changingBooking.id}/photographer`, {
+      const res = await axiosClient.patch(`/api/admin/bookings/${changingBooking.id}/photographer`, {
         photographerId: newPhotographerId,
       });
+      toast.success(res.data?.message || "Đã đổi nhiếp ảnh gia phụ trách!");
       setChangingBooking(null);
       fetchData();
     } catch (err) {
-      alert(err?.response?.data?.error || "Đổi thợ ảnh thất bại.");
+      toast.error(err?.response?.data?.error || "Đổi thợ ảnh thất bại.");
     }
   };
 
   const handleCancelBooking = async () => {
     if (!cancellingBooking) return;
     try {
-      await axiosClient.patch(`/api/admin/bookings/${cancellingBooking.id}/status`, {
+      const res = await axiosClient.patch(`/api/admin/bookings/${cancellingBooking.id}/status`, {
         status: "DA_HUY",
         note: cancelReason || "Khách yêu cầu hủy",
       });
+      toast.success(res.data?.message || "Đã hủy đơn đặt lịch.");
       setCancellingBooking(null);
       fetchData();
     } catch (err) {
-      alert(err?.response?.data?.error || "Huỷ đơn thất bại.");
+      toast.error(err?.response?.data?.error || "Huỷ đơn thất bại.");
     }
   };
 
@@ -132,27 +141,38 @@ export default function AdminBookingsPage() {
           </h1>
         </div>
 
-        <div className="inline-flex items-center p-1 rounded-full bg-white border border-[#DDD8CC] shadow-sm">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => setViewMode("calendar")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-              viewMode === "calendar" ? "bg-[#3E5C3B] text-white shadow-sm" : "text-[#4F564D] hover:text-[#1E231D]"
-            }`}
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#E07A5F] hover:bg-[#C8644A] active:scale-[0.98] text-white text-xs font-semibold shadow-sm transition-all cursor-pointer"
           >
-            <CalendarDays className="w-3.5 h-3.5" />
-            <span>Lịch biểu trực quan</span>
+            <Plus className="w-4 h-4" />
+            <span>Tạo đơn từ tư vấn / Tại quầy</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("table")}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-              viewMode === "table" ? "bg-[#3E5C3B] text-white shadow-sm" : "text-[#4F564D] hover:text-[#1E231D]"
-            }`}
-          >
-            <List className="w-3.5 h-3.5" />
-            <span>Danh sách bảng</span>
-          </button>
+
+          <div className="inline-flex items-center p-1 rounded-full bg-white border border-[#DDD8CC] shadow-sm">
+            <button
+              type="button"
+              onClick={() => setViewMode("calendar")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === "calendar" ? "bg-[#3E5C3B] text-white shadow-sm" : "text-[#4F564D] hover:text-[#1E231D]"
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Lịch biểu trực quan</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === "table" ? "bg-[#3E5C3B] text-white shadow-sm" : "text-[#4F564D] hover:text-[#1E231D]"
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>Danh sách bảng</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -340,6 +360,14 @@ export default function AdminBookingsPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {showCreateModal && (
+        <AdminCreateBookingModal
+          photographers={photographers}
+          onClose={() => setShowCreateModal(false)}
+          onCreated={fetchData}
+        />
       )}
     </div>
   );

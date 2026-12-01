@@ -2,7 +2,9 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
 import { formatVND } from "../../utils/format";
+import { useToast } from "../../context/ToastContext";
 import VietQRCard from "../booking/VietQRCard";
+import BookingProgressStepper from "../booking/BookingProgressStepper";
 import {
   Calendar,
   Clock,
@@ -38,6 +40,7 @@ const STATUS_CONFIG = {
 };
 
 export default function BookingsTab({ bookings = [], onRefresh }) {
+  const toast = useToast();
   const [selectedBookingForQR, setSelectedBookingForQR] = useState(null);
   const [reschedulingBooking, setReschedulingBooking] = useState(null);
   const [newDate, setNewDate] = useState("");
@@ -118,10 +121,10 @@ export default function BookingsTab({ bookings = [], onRefresh }) {
       const res = await axiosClient.patch(`/api/bookings/${booking.id}/cancel`, {
         reason: "Khách tự hủy trên trang tài khoản",
       });
-      alert(res.data?.message || "Đã hủy lịch thành công.");
+      toast.success(res.data?.message || "Đã hủy lịch thành công.");
       onRefresh?.();
     } catch (err) {
-      alert(err?.response?.data?.error || "Không thể hủy đơn.");
+      toast.error(err?.response?.data?.error || "Không thể hủy đơn.");
     }
   };
 
@@ -134,11 +137,11 @@ export default function BookingsTab({ bookings = [], onRefresh }) {
         bookingDate: newDate,
         timeSlot: newTimeSlot,
       });
-      alert(res.data?.message || "Đã đổi lịch thành công!");
+      toast.success(res.data?.message || "Đã đổi lịch thành công!");
       setReschedulingBooking(null);
       onRefresh?.();
     } catch (err) {
-      alert(err?.response?.data?.error || "Đổi lịch thất bại.");
+      toast.error(err?.response?.data?.error || "Đổi lịch thất bại.");
     } finally {
       setSubmitting(false);
     }
@@ -162,11 +165,11 @@ export default function BookingsTab({ bookings = [], onRefresh }) {
         photographerRating,
         comment: reviewComment,
       });
-      alert(res.data?.message || "Cảm ơn bạn đã gửi đánh giá!");
+      toast.success(res.data?.message || "Cảm ơn bạn đã gửi đánh giá!");
       setReviewingBooking(null);
       onRefresh?.();
     } catch (err) {
-      alert(err?.response?.data?.error || "Không thể gửi đánh giá.");
+      toast.error(err?.response?.data?.error || "Không thể gửi đánh giá.");
     } finally {
       setSubmittingReview(false);
     }
@@ -374,6 +377,9 @@ export default function BookingsTab({ bookings = [], onRefresh }) {
                   )}
                 </div>
               )}
+
+              {/* Thanh tiến trình 6 bước + gợi ý bước tiếp theo */}
+              <BookingProgressStepper status={booking.status} />
             </div>
           );
         })}

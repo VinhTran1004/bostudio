@@ -4,4 +4,6 @@ export {
   getAlbumReadyForProofingEmail,
   getRetouchSubmissionEmail,
   getAlbumCompletedEmail,
+  getPasswordResetOtpEmail,
+  getGoogleAccountResetNoticeEmail,
 } from "./templates.js";

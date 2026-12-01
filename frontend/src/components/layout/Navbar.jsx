@@ -7,8 +7,8 @@ import NotificationBell from "../common/NotificationBell";
 const NAV_LINKS = [
   { href: "/", label: "Trang chủ" },
   { href: "/dich-vu", label: "Dịch vụ" },
-  { href: "/gallery", label: "Bộ sưu tập" },
-  { href: "/nhiep-anh-gia", label: "Nhiếp ảnh gia" },
+  { href: "/gallery", label: "Thư viện Concept" },
+  { href: "/nhiep-anh-gia", label: "Đội ngũ" },
 ];
 
 export default function Navbar() {
@@ -98,12 +98,30 @@ export default function Navbar() {
           </div>
 
           <div className="hidden md:flex items-center gap-3">
-            <Link
-              to="/dat-lich"
-              className="px-5 py-2 rounded-full text-sm font-semibold bg-[#E07A5F] text-white hover:bg-[#C8644A] transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5"
-            >
-              Đặt lịch ngay
-            </Link>
+            {user?.role === "ADMIN" ? (
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold bg-[#3E5C3B] text-white hover:bg-[#2F462D] transition-all duration-200 shadow-sm"
+              >
+                <Settings className="w-4 h-4" />
+                <span>Bảng Quản Trị</span>
+              </Link>
+            ) : user?.role === "PHOTOGRAPHER" ? (
+              <Link
+                to="/photographer"
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-sm font-semibold bg-[#3E5C3B] text-white hover:bg-[#2F462D] transition-all duration-200 shadow-sm"
+              >
+                <Camera className="w-4 h-4" />
+                <span>Cổng Nhiếp Ảnh Gia</span>
+              </Link>
+            ) : (
+              <Link
+                to="/dat-lich"
+                className="px-5 py-2 rounded-full text-sm font-semibold bg-[#E07A5F] text-white hover:bg-[#C8644A] transition-all duration-200 shadow-sm hover:shadow-md hover:-translate-y-0.5"
+              >
+                Đặt lịch ngay
+              </Link>
+            )}
 
             {user ? (
               <div className="flex items-center gap-2.5">
@@ -169,24 +187,25 @@ export default function Navbar() {
                       </Link>
                     )}
 
-                    {[
-                      { href: "/tai-khoan?tab=profile", label: "Hồ sơ cá nhân", icon: User },
-                      { href: "/tai-khoan?tab=bookings", label: "Lịch chụp của tôi", icon: Calendar },
-                      { href: "/tai-khoan?tab=albums", label: "Bộ ảnh & Duyệt ảnh", icon: ImageIcon },
-                    ].map((item) => {
-                      const ItemIcon = item.icon;
-                      return (
-                        <Link
-                          key={item.href}
-                          to={item.href}
-                          className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#4F564D] hover:bg-[#F4F1EA] hover:text-[#1E231D] transition-colors duration-150"
-                          onClick={() => setIsDropdownOpen(false)}
-                        >
-                          <ItemIcon className="w-4 h-4 text-[#8B9E7B]" />
-                          <span>{item.label}</span>
-                        </Link>
-                      );
-                    })}
+                    {user.role === "CUSTOMER" &&
+                      [
+                        { href: "/tai-khoan?tab=profile", label: "Hồ sơ cá nhân", icon: User },
+                        { href: "/tai-khoan?tab=bookings", label: "Lịch chụp của tôi", icon: Calendar },
+                        { href: "/tai-khoan?tab=albums", label: "Bộ ảnh & Duyệt ảnh", icon: ImageIcon },
+                      ].map((item) => {
+                        const ItemIcon = item.icon;
+                        return (
+                          <Link
+                            key={item.href}
+                            to={item.href}
+                            className="flex items-center gap-3 px-4 py-2.5 text-sm text-[#4F564D] hover:bg-[#F4F1EA] hover:text-[#1E231D] transition-colors duration-150"
+                            onClick={() => setIsDropdownOpen(false)}
+                          >
+                            <ItemIcon className="w-4 h-4 text-[#8B9E7B]" />
+                            <span>{item.label}</span>
+                          </Link>
+                        );
+                      })}
 
                     <div className="border-t border-[#DDD8CC] mt-2 pt-2">
                       <button
@@ -246,16 +265,20 @@ export default function Navbar() {
                 {user ? (
                   <>
                     <p className="text-xs text-[#8C9488] px-4 font-medium">Xin chào, {user.fullName}</p>
-                    <Link to="/tai-khoan?tab=profile"className="block px-4 py-2.5 rounded-xl text-sm font-medium text-[#4F564D] hover:bg-[#F4F1EA]">Hồ sơ cá nhân</Link>
-                    <Link to="/tai-khoan?tab=bookings"className="block px-4 py-2.5 rounded-xl text-sm font-medium text-[#4F564D] hover:bg-[#F4F1EA]">Lịch chụp của tôi</Link>
-                    <Link to="/tai-khoan?tab=albums"className="block px-4 py-2.5 rounded-xl text-sm font-medium text-[#4F564D] hover:bg-[#F4F1EA]">Bộ ảnh & Duyệt ảnh</Link>
+                    {user.role === "CUSTOMER" && (
+                      <>
+                        <Link to="/tai-khoan?tab=profile" className="block px-4 py-2.5 rounded-xl text-sm font-medium text-[#4F564D] hover:bg-[#F4F1EA]">Hồ sơ cá nhân</Link>
+                        <Link to="/tai-khoan?tab=bookings" className="block px-4 py-2.5 rounded-xl text-sm font-medium text-[#4F564D] hover:bg-[#F4F1EA]">Lịch chụp của tôi</Link>
+                        <Link to="/tai-khoan?tab=albums" className="block px-4 py-2.5 rounded-xl text-sm font-medium text-[#4F564D] hover:bg-[#F4F1EA]">Bộ ảnh &amp; Duyệt ảnh</Link>
+                        <Link to="/dat-lich" className="block px-4 py-3 rounded-xl text-sm font-semibold bg-[#E07A5F] text-white text-center shadow-sm">Đặt lịch ngay</Link>
+                      </>
+                    )}
                     {user.role === "ADMIN" && (
-                      <Link to="/admin" className="block px-4 py-3 rounded-xl text-sm font-medium text-[#E07A5F] hover:bg-red-50">Bảng quản trị</Link>
+                      <Link to="/admin" className="block px-4 py-3 rounded-xl text-sm font-semibold bg-[#3E5C3B] text-white text-center shadow-sm">Đến Bảng Quản Trị</Link>
                     )}
                     {user.role === "PHOTOGRAPHER" && (
-                      <Link to="/photographer" className="block px-4 py-3 rounded-xl text-sm font-medium text-[#3E5C3B] hover:bg-[#8B9E7B]/10">Cổng Nhiếp Ảnh Gia</Link>
+                      <Link to="/photographer" className="block px-4 py-3 rounded-xl text-sm font-semibold bg-[#3E5C3B] text-white text-center shadow-sm">Cổng Nhiếp Ảnh Gia</Link>
                     )}
-                    <Link to="/dat-lich"className="block px-4 py-3 rounded-xl text-sm font-semibold bg-[#E07A5F] text-white text-center shadow-sm">Đặt lịch ngay</Link>
                     <button
                       type="button"
                       onClick={handleLogout}

@@ -3,6 +3,8 @@ import { getServices, getServiceById } from "../controllers/service.controller.j
 import { getConcepts, getConceptById } from "../controllers/concept.controller.js";
 import { getPhotographers, getPhotographerLeaves } from "../controllers/photographer.controller.js";
 import { getPublicReviews } from "../controllers/review.controller.js";
+import { submitConsultation } from "../controllers/consultation.controller.js";
+import { consultationRateLimiter } from "../middlewares/security.middleware.js";
 
 const router = Router();
 
@@ -16,5 +18,6 @@ router.get("/photographers", getPhotographers);
 router.get("/photographers/leaves", getPhotographerLeaves);
 
 router.get("/reviews", getPublicReviews);
+router.post("/consultations", consultationRateLimiter, submitConsultation);
 
 export default router;

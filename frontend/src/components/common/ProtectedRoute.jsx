@@ -20,6 +20,33 @@ export function ProtectedRoute({ children }) {
   return children;
 }
 
+export function CustomerRoute({ children }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center">
+        <div className="text-sm text-[#4F564D] animate-pulse">Đang tải phiên đăng nhập...</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to={`/dang-nhap?redirect=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  }
+
+  if (user.role === "ADMIN") {
+    return <Navigate to="/admin" replace />;
+  }
+
+  if (user.role === "PHOTOGRAPHER") {
+    return <Navigate to="/photographer" replace />;
+  }
+
+  return children;
+}
+
 export function AdminRoute({ children }) {
   const { user, loading } = useAuth();
   const location = useLocation();

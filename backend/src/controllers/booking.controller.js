@@ -4,6 +4,8 @@
  * Quyết toán 100%, State Machine trạng thái đơn & Đổi thợ ảnh an toàn.
  */
 
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
 import { pool, withTransaction, withScheduleLock } from "../config/db.js";
 import { generateVietQRUrl, generateTransferDescription } from "../utils/vietqr.js";
@@ -946,6 +948,19 @@ export async function updateBookingStatus(req, res) {
       });
     }
 
+    if (newStatus === "CHO_DUYET_ANH" && booking.status === "DANG_CHUP") {
+      const [photoCountRows] = booking.album_id
+        ? await pool.query(`SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ?`, [booking.album_id])
+        : [[{ cnt: 0 }]];
+      if (Number(photoCountRows[0]?.cnt || 0) === 0) {
+        return res.status(400).json({
+          success: false,
+          error:
+            "Chưa thể chuyển sang Chờ khách duyệt ảnh: Vui lòng mở Album và tải lên ít nhất 1 ảnh gốc trước (hệ thống sẽ tự động mở Cổng duyệt ảnh cho khách).",
+        });
+      }
+    }
+
     if (newStatus === "HOAN_THANH") {
       const isPaidEnough =
         Boolean(booking.is_fully_paid) && Number(booking.paid_amount || 0) >= Number(booking.total_price || 0);
@@ -1110,5 +1125,322 @@ export async function changeBookingPhotographer(req, res) {
     }
     console.error("Lỗi changeBookingPhotographer:", error);
     return res.status(500).json({ success: false, error: "Lỗi khi đổi thợ ảnh." });
+  }
+}
+
+/**
+ * POST /api/admin/bookings
+ * Admin tạo đơn đặt lịch hộ khách (từ yêu cầu tư vấn Zalo/điện thoại hoặc khách tại quầy).
+ * - Hỗ trợ chọn khách đã có tài khoản (customerId) hoặc nhập nhanh khách mới (tự tạo tài khoản CUSTOMER).
+ * - Vẫn đi qua withScheduleLock & validateScheduleAvailability (3 phòng chụp + nghỉ phép + đệm ngoại cảnh).
+ */
+export async function createBookingAdmin(req, res) {
+  try {
+    await autoCancelExpiredBookings();
+
+    const {
+      customerId,
+      customerName,
+      customerPhone,
+      customerEmail,
+      serviceId,
+      conceptId,
+      photographerId,
+      bookingDate,
+      timeSlot,
+      initialStatus = "DA_COC",
+      clientNote,
+    } = req.body || {};
+
+    if (!serviceId || !bookingDate || !timeSlot) {
+      return res.status(400).json({
+        success: false,
+        error: "Vui lòng chọn đầy đủ gói dịch vụ, ngày chụp và khung giờ.",
+      });
+    }
+
+    // Admin được phép đặt từ ngày hôm nay trở đi (phục vụ khách đặt gấp trong ngày / tại quầy)
+    const cleanDate = String(bookingDate).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+      return res.status(400).json({ success: false, error: "Định dạng ngày chụp không hợp lệ (YYYY-MM-DD)." });
+    }
+    const todayVN = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (cleanDate < todayVN) {
+      return res.status(400).json({ success: false, error: "Không thể tạo đơn đặt lịch cho ngày trong quá khứ." });
+    }
+
+    if (!isValidTimeSlot(timeSlot)) {
+      return res.status(400).json({ success: false, error: "Khung giờ chụp không nằm trong khung giờ chuẩn của Studio." });
+    }
+
+    const finalStatus = initialStatus === "CHO_XAC_NHAN" ? "CHO_XAC_NHAN" : "DA_COC";
+
+    // 1. Xác định hoặc tự tạo tài khoản khách hàng
+    let targetUser = null;
+    let createdNewAccount = false;
+    let tempPassword = null;
+
+    if (customerId) {
+      const [uRows] = await pool.query(
+        `SELECT id, email, full_name, phone, role FROM users WHERE id = ? LIMIT 1`,
+        [customerId]
+      );
+      targetUser = uRows[0];
+      if (!targetUser) {
+        return res.status(404).json({ success: false, error: "Tài khoản khách hàng đã chọn không tồn tại." });
+      }
+    } else {
+      const cleanName = String(customerName || "").trim();
+      const cleanPhone = String(customerPhone || "").replace(/\s+/g, "").trim();
+      const cleanEmail = String(customerEmail || "").toLowerCase().trim();
+
+      if (cleanName.length < 2) {
+        return res.status(400).json({ success: false, error: "Vui lòng nhập họ và tên khách hàng." });
+      }
+      if (!/^(0|\+84)[35789][0-9]{8}$/.test(cleanPhone)) {
+        return res.status(400).json({ success: false, error: "Số điện thoại khách hàng không đúng định dạng Việt Nam." });
+      }
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, error: "Vui lòng nhập địa chỉ Email hợp lệ cho khách hàng." });
+      }
+
+      const [existingRows] = await pool.query(
+        `SELECT id, email, full_name, phone, role FROM users WHERE email = ? LIMIT 1`,
+        [cleanEmail]
+      );
+      if (existingRows.length > 0) {
+        if (existingRows[0].role !== "CUSTOMER") {
+          return res.status(400).json({
+            success: false,
+            error: "Email này thuộc tài khoản nội bộ (Admin / Nhiếp ảnh gia), không thể tạo đơn khách hàng.",
+          });
+        }
+        targetUser = existingRows[0];
+        if (!targetUser.phone && cleanPhone) {
+          await pool.query(`UPDATE users SET phone = ? WHERE id = ?`, [cleanPhone, targetUser.id]);
+          targetUser.phone = cleanPhone;
+        }
+      } else {
+        const newUserId = uuidv4();
+        tempPassword = `Bo${crypto.randomBytes(3).toString("hex")}`;
+        const salt = await bcrypt.genSalt(10);
+        const passwordHash = await bcrypt.hash(tempPassword, salt);
+
+        await pool.query(
+          `INSERT INTO users (id, email, password_hash, full_name, phone, role, auth_provider)
+           VALUES (?, ?, ?, ?, ?, 'CUSTOMER', 'LOCAL')`,
+          [newUserId, cleanEmail, passwordHash, cleanName, cleanPhone]
+        );
+        targetUser = { id: newUserId, email: cleanEmail, full_name: cleanName, phone: cleanPhone, role: "CUSTOMER" };
+        createdNewAccount = true;
+      }
+    }
+
+    // 2. Lấy gói dịch vụ & concept
+    const [serviceRows] = await pool.query(`SELECT * FROM services WHERE id = ? LIMIT 1`, [serviceId]);
+    const service = serviceRows[0];
+    if (!service) {
+      return res.status(404).json({ success: false, error: "Gói dịch vụ đã chọn không tồn tại." });
+    }
+
+    let calculatedTotal = Number(service.base_price);
+    let isStudioSession = true;
+    let isCurrentOutdoor = false;
+    let selectedConcept = null;
+
+    if (conceptId) {
+      const [cRows] = await pool.query(
+        `SELECT * FROM concepts WHERE id = ? AND service_id = ? LIMIT 1`,
+        [conceptId, serviceId]
+      );
+      selectedConcept = cRows[0];
+      if (!selectedConcept) {
+        return res.status(400).json({ success: false, error: "Concept đã chọn không thuộc gói dịch vụ này." });
+      }
+      calculatedTotal += Number(selectedConcept.extra_price);
+      isCurrentOutdoor = isOutdoorLocation(selectedConcept.location);
+      isStudioSession = isStudioLocation(selectedConcept.location);
+    }
+
+    const calculatedDeposit = Math.round(calculatedTotal * 0.3);
+    const paidAmount = finalStatus === "DA_COC" ? calculatedDeposit : 0;
+    const expiresAt =
+      finalStatus === "CHO_XAC_NHAN" ? new Date(Date.now() + HOLD_EXPIRATION_MINUTES * 60 * 1000) : null;
+    const { prevSlot, nextSlot } = getAdjacentTimeSlots(timeSlot);
+    const adjacentSlots = [prevSlot, nextSlot].filter(Boolean);
+
+    let assignedPhotographerId = photographerId || "auto";
+    const bookingId = uuidv4();
+    const albumId = uuidv4();
+
+    // 3. Khóa lịch theo ngày & kiểm tra công suất 3 phòng / nghỉ phép / đệm ngoại cảnh
+    await withScheduleLock(cleanDate, async (conn) => {
+      if (assignedPhotographerId === "auto") {
+        const [allPhotographers] = await conn.query(`SELECT id FROM photographers FOR UPDATE`);
+        if (allPhotographers.length === 0) {
+          const emptyErr = new Error("Hệ thống hiện chưa có nhiếp ảnh gia nào.");
+          emptyErr.statusCode = 400;
+          throw emptyErr;
+        }
+
+        const [busyBookings] = await conn.query(
+          `SELECT b.photographer_id FROM bookings b
+           WHERE b.booking_date = ? AND b.time_slot = ? AND ${ACTIVE_BOOKING_CONDITION} FOR UPDATE`,
+          [cleanDate, timeSlot]
+        );
+        const busySet = new Set(busyBookings.map((b) => b.photographer_id));
+
+        if (adjacentSlots.length > 0) {
+          const placeholders = adjacentSlots.map(() => "?").join(",");
+          const [adjRows] = await conn.query(
+            `SELECT b.photographer_id, c.location
+             FROM bookings b
+             LEFT JOIN concepts c ON c.id = b.concept_id
+             WHERE b.booking_date = ? AND b.time_slot IN (${placeholders}) AND ${ACTIVE_BOOKING_CONDITION} FOR UPDATE`,
+            [cleanDate, ...adjacentSlots]
+          );
+          for (const adj of adjRows) {
+            if (isCurrentOutdoor || isOutdoorLocation(adj.location)) busySet.add(adj.photographer_id);
+          }
+        }
+
+        const [onLeaveRows] = await conn.query(
+          `SELECT photographer_id FROM photographer_leaves WHERE date = ? FOR UPDATE`,
+          [cleanDate]
+        );
+        const leaveSet = new Set(onLeaveRows.map((l) => l.photographer_id));
+
+        const available = allPhotographers.filter((p) => !busySet.has(p.id) && !leaveSet.has(p.id));
+        if (available.length === 0) {
+          const fullErr = new Error("Tất cả nhiếp ảnh gia đều đã bận hoặc nghỉ phép trong khung giờ này.");
+          fullErr.statusCode = 409;
+          throw fullErr;
+        }
+        assignedPhotographerId = available[0].id;
+      }
+
+      await validateScheduleAvailability(conn, {
+        photographerId: assignedPhotographerId,
+        bookingDate: cleanDate,
+        timeSlot,
+        isStudioSession,
+        isCurrentOutdoor,
+        forUpdate: true,
+      });
+
+      const cleanNote = String(clientNote || "").trim().slice(0, 1000) || null;
+      await conn.query(
+        `INSERT INTO bookings (id, user_id, service_id, concept_id, photographer_id, booking_date, time_slot, total_price, deposit_amount, paid_amount, payment_method, status, expires_at, client_note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VIETQR', ?, ?, ?)`,
+        [
+          bookingId,
+          targetUser.id,
+          serviceId,
+          conceptId || null,
+          assignedPhotographerId,
+          cleanDate,
+          timeSlot,
+          calculatedTotal,
+          calculatedDeposit,
+          paidAmount,
+          finalStatus,
+          expiresAt,
+          cleanNote,
+        ]
+      );
+
+      await conn.query(
+        `INSERT INTO albums (id, booking_id, title, status) VALUES (?, ?, ?, 'CHO_KHACH_DUYET')`,
+        [albumId, bookingId, `Bộ ảnh ${service.name} - ${targetUser.full_name}`]
+      );
+    });
+
+    const [pRows] = await pool.query(`SELECT full_name FROM photographers WHERE id = ? LIMIT 1`, [
+      assignedPhotographerId,
+    ]);
+    const photographerName = pRows[0]?.full_name || "Nhiếp ảnh gia Bơ Studio";
+    const shortCode = bookingId.slice(0, 8).toUpperCase();
+
+    // 4. Thông báo thời gian thực cho Khách hàng & Nhiếp ảnh gia + Audit Log
+    emitNotification({
+      recipientRole: "CUSTOMER",
+      recipientUserId: targetUser.id,
+      type: "BOOKING_CREATED",
+      title: "Studio đã khởi tạo lịch chụp cho bạn",
+      message: `Đơn #${shortCode} (${service.name}) ngày ${cleanDate} (${timeSlot}) đã được tạo bởi nhân viên tư vấn Bơ Studio.`,
+      link: "/tai-khoan?tab=bookings",
+    });
+
+    notifyPhotographerByProfileId(assignedPhotographerId, {
+      type: "BOOKING_ASSIGNED",
+      title: "Ca chụp mới từ nhân viên tư vấn",
+      message: `Admin vừa tạo đơn #${shortCode} (${targetUser.full_name} · ${service.name}) ngày ${cleanDate} (${timeSlot}).`,
+      link: "/photographer",
+    });
+
+    recordAuditLog({
+      actor: req.user,
+      action: "ADMIN_CREATE_BOOKING",
+      entityType: "BOOKING",
+      entityId: bookingId,
+      summary: `Tạo đơn hộ khách ${targetUser.full_name} (${targetUser.phone || targetUser.email}) — Gói "${service.name}", ngày ${cleanDate} (${timeSlot}), trạng thái ${finalStatus}.`,
+    });
+
+    // 5. Gửi email xác nhận (kèm thông tin tài khoản nếu vừa tạo mới)
+    const qrUrl = generateVietQRUrl(calculatedDeposit, generateTransferDescription(bookingId));
+    const emailPayload = getBookingConfirmationEmail({
+      customerName: targetUser.full_name,
+      bookingId,
+      serviceName: service.name,
+      conceptName: selectedConcept?.name || null,
+      photographerName,
+      bookingDate: cleanDate,
+      timeSlot,
+      totalPrice: calculatedTotal,
+      depositAmount: calculatedDeposit,
+      qrUrl,
+    });
+    const extraAccountHtml = createdNewAccount
+      ? `<div style="margin: 16px auto; max-width: 560px; padding: 14px 16px; background: #FAF9F5; border: 1px solid #8B9E7B; border-radius: 12px; font-family: sans-serif; font-size: 13px; color: #1E231D;">
+           <strong>Tài khoản Cổng Duyệt Ảnh đã được tạo tự động cho bạn:</strong><br/>
+           Email: <strong>${targetUser.email}</strong><br/>
+           Mật khẩu tạm: <strong>${tempPassword}</strong><br/>
+           <span style="color: #4F564D; font-size: 12px;">Bạn có thể đăng nhập để theo dõi lịch chụp và duyệt ảnh hậu kỳ sau buổi chụp.</span>
+         </div>`
+      : "";
+    sendStudioEmail({
+      to: targetUser.email,
+      subject: emailPayload.subject,
+      html: extraAccountHtml + emailPayload.html,
+      text: emailPayload.text,
+    }).catch(() => {});
+
+    return res.status(201).json({
+      success: true,
+      message: `Đã tạo đơn đặt lịch #${shortCode} cho khách hàng ${targetUser.full_name} thành công!`,
+      data: {
+        bookingId,
+        shortCode,
+        status: finalStatus,
+        totalPrice: calculatedTotal,
+        depositAmount: calculatedDeposit,
+        customerEmail: targetUser.email,
+        createdNewAccount,
+        tempPassword,
+      },
+    });
+  } catch (error) {
+    if (error?.statusCode) {
+      return res.status(error.statusCode).json({ success: false, error: error.message });
+    }
+    if (
+      ["PHOTOGRAPHER_ON_LEAVE", "STUDIO_CAPACITY_FULL", "SLOT_CONFLICT", "OUTDOOR_BUFFER_CONFLICT", "SCHEDULE_LOCK_TIMEOUT"].includes(
+        error?.code
+      )
+    ) {
+      return res.status(409).json({ success: false, error: error.message });
+    }
+    console.error("Lỗi createBookingAdmin:", error);
+    return res.status(500).json({ success: false, error: "Lỗi máy chủ khi tạo đơn đặt lịch hộ khách." });
   }
 }

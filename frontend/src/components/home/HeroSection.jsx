@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Calendar, Image as ImageIcon, Clock, MapPin } from "lucide-react";
+import { STUDIO_IMAGES } from "../../data/studioShowcase";
 
 export default function HeroSection() {
   return (
@@ -48,7 +49,7 @@ export default function HeroSection() {
                 <Clock className="w-4 h-4 text-[#3E5C3B] mt-1 shrink-0" />
                 <div>
                   <span className="block font-semibold text-[#1E231D]">08:30 – 20:00 mỗi ngày</span>
-                  <span className="text-xs text-[#4F564D]">5 khung giờ chuẩn · 2 phòng chụp độc lập, không ghép khách</span>
+                  <span className="text-xs text-[#4F564D]">5 khung giờ chuẩn · 3 phòng chụp độc lập, không ghép khách</span>
                 </div>
               </div>
               <div className="flex items-start gap-2.5">
@@ -66,7 +67,7 @@ export default function HeroSection() {
             <div className="grid grid-cols-12 gap-4 items-stretch">
               <div className="col-span-8 relative aspect-[3/4] rounded-2xl overflow-hidden bg-[#FAF9F5] border border-[#DDD8CC]">
                 <img
-                  src="https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=900&q=85"
+                  src={STUDIO_IMAGES.heroMain}
                   alt="Chụp ảnh chân dung ánh sáng tự nhiên tại Bơ Studio"
                   className="absolute inset-0 w-full h-full object-cover object-top hover:scale-[1.03] transition-transform duration-500"
                 />
@@ -74,14 +75,14 @@ export default function HeroSection() {
               <div className="col-span-4 flex flex-col gap-4">
                 <div className="relative flex-1 rounded-2xl overflow-hidden bg-[#FAF9F5] border border-[#DDD8CC]">
                   <img
-                    src="https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=600&q=80"
+                    src={STUDIO_IMAGES.heroSideTop}
                     alt="Khoảnh khắc cặp đôi tại Bơ Studio"
                     className="absolute inset-0 w-full h-full object-cover hover:scale-[1.03] transition-transform duration-500"
                   />
                 </div>
                 <div className="relative flex-1 rounded-2xl overflow-hidden bg-[#FAF9F5] border border-[#DDD8CC]">
                   <img
-                    src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80"
+                    src={STUDIO_IMAGES.heroSideBottom}
                     alt="Chân dung tối giản ánh sáng mềm tại Bơ Studio"
                     className="absolute inset-0 w-full h-full object-cover object-top hover:scale-[1.03] transition-transform duration-500"
                   />
