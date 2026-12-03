@@ -6,6 +6,14 @@ import { useAuth } from "../../context/AuthContext";
 import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
 import CaptchaBox from "../../components/auth/CaptchaBox";
 import { getSafeInternalRedirect, getPostAuthDestination } from "../../utils/authRedirect";
+import {
+  normalizeFullName,
+  normalizePhone,
+  validateFullName,
+  validateEmail,
+  validateVietnamPhone,
+  validateStrongPassword,
+} from "../../utils/validators";
 
 export default function RegisterPage() {
   const { user, login } = useAuth();
@@ -23,13 +31,47 @@ export default function RegisterPage() {
   const [captchaId, setCaptchaId] = useState("");
   const [captchaAnswer, setCaptchaAnswer] = useState("");
   const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleCaptchaChange = useCallback(({ captchaId: nextId, captchaAnswer: nextAns }) => {
     setCaptchaId(nextId);
     setCaptchaAnswer(nextAns);
+    setFieldErrors((prev) => (prev.captcha ? { ...prev, captcha: "" } : prev));
   }, []);
+
+  const clearFieldError = (field) => {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
+  };
+
+  const validateRegisterForm = () => {
+    const errors = {};
+    const nameErr = validateFullName(fullName);
+    if (nameErr) errors.fullName = nameErr;
+
+    const emailErr = validateEmail(email);
+    if (emailErr) errors.email = emailErr;
+
+    const phoneErr = validateVietnamPhone(phone, { required: false });
+    if (phoneErr) errors.phone = phoneErr;
+
+    const passErr = validateStrongPassword(password);
+    if (passErr) errors.password = passErr;
+
+    if (!confirmPassword) {
+      errors.confirmPassword = "Vui lòng nhập lại mật khẩu xác nhận.";
+    } else if (password !== confirmPassword) {
+      errors.confirmPassword = "Mật khẩu xác nhận không khớp.";
+    }
+
+    if (!captchaAnswer.trim()) {
+      errors.captcha = "Vui lòng nhập mã xác nhận.";
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
 
   useEffect(() => {
     if (user) {
@@ -40,12 +82,15 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    if (!validateRegisterForm()) {
+      return;
+    }
     setLoading(true);
     try {
       const res = await axiosClient.post("/api/auth/register", {
-        fullName,
-        email,
-        phone,
+        fullName: normalizeFullName(fullName),
+        email: email.trim().toLowerCase(),
+        phone: normalizePhone(phone),
         password,
         confirmPassword,
         captchaId,
@@ -132,17 +177,27 @@ export default function RegisterPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-3.5">
+              <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-semibold text-[#1E231D] mb-1">Họ và tên *</label>
                   <input
                     type="text"
                     required
+                    maxLength={100}
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Nguyễn Lan Anh"
-                    className="w-full px-4 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      clearFieldError("fullName");
+                    }}
+                    onBlur={() => setFieldErrors((prev) => ({ ...prev, fullName: validateFullName(fullName) }))}
+                    placeholder="VD: Nguyễn Lan Anh"
+                    className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                      fieldErrors.fullName ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                    }`}
                   />
+                  {fieldErrors.fullName && (
+                    <p className="mt-1 text-[11px] text-red-600">{fieldErrors.fullName}</p>
+                  )}
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
@@ -150,21 +205,46 @@ export default function RegisterPage() {
                     <input
                       type="email"
                       required
+                      maxLength={254}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="email@gmail.com"
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearFieldError("email");
+                      }}
+                      onBlur={() => setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
+                      placeholder="VD: email@gmail.com"
+                      className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                        fieldErrors.email ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                      }`}
                     />
+                    {fieldErrors.email && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.email}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#1E231D] mb-1">Số điện thoại</label>
                     <input
                       type="tel"
+                      maxLength={15}
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0987654321"
-                      className="w-full px-4 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        clearFieldError("phone");
+                      }}
+                      onBlur={() =>
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          phone: validateVietnamPhone(phone, { required: false }),
+                        }))
+                      }
+                      placeholder="VD: 0987654321"
+                      className={`w-full px-4 py-2.5 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                        fieldErrors.phone ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                      }`}
                     />
+                    {fieldErrors.phone && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.phone}</p>
+                    )}
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -174,10 +254,19 @@ export default function RegisterPage() {
                       <input
                         type={showPassword ? "text" : "password"}
                         required
+                        maxLength={128}
                         value={password}
-                        onChange={(e) => setPassword(e.target.value)}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          clearFieldError("password");
+                        }}
+                        onBlur={() =>
+                          setFieldErrors((prev) => ({ ...prev, password: validateStrongPassword(password) }))
+                        }
                         placeholder="Ít nhất 8 ký tự (gồm chữ và số)"
-                        className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                        className={`w-full pl-4 pr-10 py-2.5 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                          fieldErrors.password ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                        }`}
                       />
                       <button
                         type="button"
@@ -188,6 +277,9 @@ export default function RegisterPage() {
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                    {fieldErrors.password && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.password}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#1E231D] mb-1">Xác nhận mật khẩu *</label>
@@ -195,10 +287,28 @@ export default function RegisterPage() {
                       <input
                         type={showConfirmPassword ? "text" : "password"}
                         required
+                        maxLength={128}
                         value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        onChange={(e) => {
+                          setConfirmPassword(e.target.value);
+                          clearFieldError("confirmPassword");
+                        }}
+                        onBlur={() =>
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            confirmPassword: !confirmPassword
+                              ? "Vui lòng nhập lại mật khẩu xác nhận."
+                              : password !== confirmPassword
+                              ? "Mật khẩu xác nhận không khớp."
+                              : "",
+                          }))
+                        }
                         placeholder="Nhập lại mật khẩu"
-                        className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                        className={`w-full pl-4 pr-10 py-2.5 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                          fieldErrors.confirmPassword
+                            ? "border-red-400 focus:border-red-500"
+                            : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                        }`}
                       />
                       <button
                         type="button"
@@ -209,14 +319,22 @@ export default function RegisterPage() {
                         {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                    {fieldErrors.confirmPassword && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.confirmPassword}</p>
+                    )}
                   </div>
                 </div>
-                <CaptchaBox
-                  value={captchaAnswer}
-                  onChange={handleCaptchaChange}
-                  refreshSignal={captchaRefreshKey}
-                  label="Mã xác nhận chống tạo tài khoản tự động *"
-                />
+                <div>
+                  <CaptchaBox
+                    value={captchaAnswer}
+                    onChange={handleCaptchaChange}
+                    refreshSignal={captchaRefreshKey}
+                    label="Mã xác nhận chống tạo tài khoản tự động *"
+                  />
+                  {fieldErrors.captcha && (
+                    <p className="mt-1 text-[11px] text-red-600">{fieldErrors.captcha}</p>
+                  )}
+                </div>
                 <button
                   type="submit"
                   disabled={loading}

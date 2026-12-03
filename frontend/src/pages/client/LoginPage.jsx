@@ -7,6 +7,7 @@ import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
 import CaptchaBox from "../../components/auth/CaptchaBox";
 import { STUDIO_IMAGES } from "../../data/studioShowcase";
 import { getSafeInternalRedirect, getPostAuthDestination } from "../../utils/authRedirect";
+import { validateEmail, validateLoginPassword } from "../../utils/validators";
 
 const SHOW_DEMO_ACCOUNTS =
   import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_ACCOUNTS === "true";
@@ -50,6 +51,7 @@ export default function LoginPage() {
   const [captchaId, setCaptchaId] = useState("");
   const [captchaAnswer, setCaptchaAnswer] = useState("");
   const [captchaRefreshKey, setCaptchaRefreshKey] = useState(0);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [quickRole, setQuickRole] = useState("");
@@ -57,7 +59,12 @@ export default function LoginPage() {
   const handleCaptchaChange = useCallback(({ captchaId: nextId, captchaAnswer: nextAns }) => {
     setCaptchaId(nextId);
     setCaptchaAnswer(nextAns);
+    setFieldErrors((prev) => (prev.captcha ? { ...prev, captcha: "" } : prev));
   }, []);
+
+  const clearFieldError = (field) => {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
+  };
 
   useEffect(() => {
     if (user) {
@@ -100,10 +107,25 @@ export default function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await performLogin(email, password);
+    const errors = {};
+    const emailErr = validateEmail(email);
+    if (emailErr) errors.email = emailErr;
+
+    const passErr = validateLoginPassword(password);
+    if (passErr) errors.password = passErr;
+
+    if (requireCaptcha && !captchaAnswer.trim()) {
+      errors.captcha = "Vui lòng nhập mã xác nhận.";
+    }
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    await performLogin(email.trim().toLowerCase(), password);
   };
 
   const handleQuickLogin = async (account) => {
+    setFieldErrors({});
     setEmail(account.email);
     setPassword(account.password);
     await performLogin(account.email, account.password, account.role);
@@ -178,17 +200,27 @@ export default function LoginPage() {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-[#1E231D] mb-1.5">Email *</label>
                   <input
                     type="email"
                     required
+                    maxLength={254}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="khachhang@gmail.com"
-                    className="w-full px-4 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      clearFieldError("email");
+                    }}
+                    onBlur={() => setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
+                    placeholder="VD: khachhang@gmail.com"
+                    className={`w-full px-4 py-3 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                      fieldErrors.email ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                    }`}
                   />
+                  {fieldErrors.email && (
+                    <p className="mt-1 text-[11px] text-red-600">{fieldErrors.email}</p>
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -204,10 +236,19 @@ export default function LoginPage() {
                     <input
                       type={showPassword ? "text" : "password"}
                       required
+                      maxLength={128}
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearFieldError("password");
+                      }}
+                      onBlur={() =>
+                        setFieldErrors((prev) => ({ ...prev, password: validateLoginPassword(password) }))
+                      }
                       placeholder="Nhập mật khẩu của bạn"
-                      className="w-full pl-4 pr-10 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      className={`w-full pl-4 pr-10 py-3 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                        fieldErrors.password ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                      }`}
                     />
                     <button
                       type="button"
@@ -218,14 +259,22 @@ export default function LoginPage() {
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                  {fieldErrors.password && (
+                    <p className="mt-1 text-[11px] text-red-600">{fieldErrors.password}</p>
+                  )}
                 </div>
                 {requireCaptcha && (
-                  <CaptchaBox
-                    value={captchaAnswer}
-                    onChange={handleCaptchaChange}
-                    refreshSignal={captchaRefreshKey}
-                    label="Xác nhận bảo mật (bật tự động sau 3 lần sai) *"
-                  />
+                  <div>
+                    <CaptchaBox
+                      value={captchaAnswer}
+                      onChange={handleCaptchaChange}
+                      refreshSignal={captchaRefreshKey}
+                      label="Xác nhận bảo mật (bật tự động sau 3 lần sai) *"
+                    />
+                    {fieldErrors.captcha && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.captcha}</p>
+                    )}
+                  </div>
                 )}
                 <button
                   type="submit"

@@ -2,6 +2,13 @@ import { useState, useEffect } from "react";
 import { Send, CheckCircle2, AlertCircle, Phone, Clock, Sparkles, Check } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useAuth } from "../../context/AuthContext";
+import {
+  normalizeFullName,
+  normalizePhone,
+  validateFullName,
+  validateEmail,
+  validateVietnamPhone,
+} from "../../utils/validators";
 
 export default function ConsultationSection({
   services: propServices = [],
@@ -29,8 +36,13 @@ export default function ConsultationSection({
   const [note, setNote] = useState("");
   const [website, setWebsite] = useState(""); // Honeypot ẩn chống bot
   const [submitting, setSubmitting] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+
+  const clearFieldError = (field) => {
+    setFieldErrors((prev) => (prev[field] ? { ...prev, [field]: "" } : prev));
+  };
 
   // Nếu trang gọi chưa truyền danh sách services (kèm concepts), tự nạp từ API
   useEffect(() => {
@@ -74,6 +86,24 @@ export default function ConsultationSection({
     e.preventDefault();
     setError("");
     setSuccessMsg("");
+
+    const errors = {};
+    const nameErr = validateFullName(fullName);
+    if (nameErr) errors.fullName = nameErr;
+
+    const phoneErr = validateVietnamPhone(phone, { required: true });
+    if (phoneErr) errors.phone = phoneErr;
+
+    const emailErr = validateEmail(email);
+    if (emailErr) errors.email = emailErr;
+
+    if (note.trim().length > 1000) {
+      errors.note = "Ghi chú không được vượt quá 1000 ký tự.";
+    }
+
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
     setSubmitting(true);
 
     const resolvedServiceName =
@@ -83,12 +113,12 @@ export default function ConsultationSection({
 
     try {
       const res = await axiosClient.post("/api/consultations", {
-        fullName,
-        phone,
-        email,
+        fullName: normalizeFullName(fullName),
+        phone: normalizePhone(phone),
+        email: email.trim().toLowerCase(),
         serviceName: resolvedServiceName,
         conceptName,
-        note,
+        note: note.trim(),
         sourcePage,
         website,
       });
@@ -169,7 +199,7 @@ export default function ConsultationSection({
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
                 {/* Honeypot ẩn chống bot */}
                 <input
                   type="text"
@@ -197,11 +227,21 @@ export default function ConsultationSection({
                     <input
                       type="text"
                       required
+                      maxLength={100}
                       value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Nguyễn Lan Anh"
-                      className="w-full px-4 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        clearFieldError("fullName");
+                      }}
+                      onBlur={() => setFieldErrors((prev) => ({ ...prev, fullName: validateFullName(fullName) }))}
+                      placeholder="VD: Nguyễn Lan Anh"
+                      className={`w-full px-4 py-3 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                        fieldErrors.fullName ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                      }`}
                     />
+                    {fieldErrors.fullName && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.fullName}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#1E231D] mb-1.5">
@@ -210,11 +250,26 @@ export default function ConsultationSection({
                     <input
                       type="tel"
                       required
+                      maxLength={15}
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0901234567"
-                      className="w-full px-4 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        clearFieldError("phone");
+                      }}
+                      onBlur={() =>
+                        setFieldErrors((prev) => ({
+                          ...prev,
+                          phone: validateVietnamPhone(phone, { required: true }),
+                        }))
+                      }
+                      placeholder="VD: 0901234567"
+                      className={`w-full px-4 py-3 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                        fieldErrors.phone ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                      }`}
                     />
+                    {fieldErrors.phone && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.phone}</p>
+                    )}
                   </div>
                 </div>
 
@@ -226,11 +281,21 @@ export default function ConsultationSection({
                     <input
                       type="email"
                       required
+                      maxLength={254}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="lananh@gmail.com"
-                      className="w-full px-4 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors"
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearFieldError("email");
+                      }}
+                      onBlur={() => setFieldErrors((prev) => ({ ...prev, email: validateEmail(email) }))}
+                      placeholder="VD: lananh@gmail.com"
+                      className={`w-full px-4 py-3 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors ${
+                        fieldErrors.email ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                      }`}
                     />
+                    {fieldErrors.email && (
+                      <p className="mt-1 text-[11px] text-red-600">{fieldErrors.email}</p>
+                    )}
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#1E231D] mb-1.5">
@@ -308,11 +373,20 @@ export default function ConsultationSection({
                   </label>
                   <textarea
                     rows={3}
+                    maxLength={1000}
                     value={note}
-                    onChange={(e) => setNote(e.target.value)}
+                    onChange={(e) => {
+                      setNote(e.target.value);
+                      clearFieldError("note");
+                    }}
                     placeholder={notePlaceholder}
-                    className="w-full px-4 py-3 rounded-xl border border-[#DDD8CC] bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none focus:border-[#8B9E7B] transition-colors resize-none"
+                    className={`w-full px-4 py-3 rounded-xl border bg-[#FAF9F5] focus:bg-white text-sm focus:outline-none transition-colors resize-none ${
+                      fieldErrors.note ? "border-red-400 focus:border-red-500" : "border-[#DDD8CC] focus:border-[#8B9E7B]"
+                    }`}
                   />
+                  {fieldErrors.note && (
+                    <p className="mt-1 text-[11px] text-red-600">{fieldErrors.note}</p>
+                  )}
                 </div>
 
                 <button

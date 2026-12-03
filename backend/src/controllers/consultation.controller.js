@@ -8,6 +8,7 @@
 import { v4 as uuidv4 } from "uuid";
 import { emitNotification, recordAuditLog } from "../utils/realtime.js";
 import { sendStudioEmail } from "../utils/email/index.js";
+import { validateFullName, validateEmail, validateVietnamPhone } from "../utils/validators.js";
 
 function escapeHtml(str) {
   return String(str || "")
@@ -33,34 +34,28 @@ export async function submitConsultation(req, res) {
       });
     }
 
-    const cleanName = String(fullName || "").trim();
-    const cleanPhone = String(phone || "").replace(/\s+/g, "").trim();
-    const cleanEmail = String(email || "").toLowerCase().trim();
+    const nameCheck = validateFullName(fullName);
+    if (!nameCheck.valid) {
+      return res.status(400).json({ success: false, error: nameCheck.error });
+    }
+
+    const phoneCheck = validateVietnamPhone(phone, { required: true });
+    if (!phoneCheck.valid) {
+      return res.status(400).json({ success: false, error: phoneCheck.error });
+    }
+
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, error: emailCheck.error });
+    }
+
+    const cleanName = nameCheck.value;
+    const cleanPhone = phoneCheck.value;
+    const cleanEmail = emailCheck.value;
     const cleanService = String(serviceName || "").trim().slice(0, 150) || "Chưa chọn cụ thể";
     const cleanConcept = String(conceptName || "").trim().slice(0, 150);
     const cleanNote = String(note || "").trim().slice(0, 1000);
     const cleanSource = String(sourcePage || "Website").trim().slice(0, 60);
-
-    if (cleanName.length < 2 || cleanName.length > 100) {
-      return res.status(400).json({
-        success: false,
-        error: "Vui lòng nhập họ và tên hợp lệ (từ 2 đến 100 ký tự).",
-      });
-    }
-
-    if (!/^(0|\+84)[35789][0-9]{8}$/.test(cleanPhone)) {
-      return res.status(400).json({
-        success: false,
-        error: "Số điện thoại không đúng định dạng Việt Nam (VD: 0901234567).",
-      });
-    }
-
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return res.status(400).json({
-        success: false,
-        error: "Vui lòng nhập địa chỉ Email hợp lệ để nhân viên gửi thông tin tư vấn.",
-      });
-    }
 
     const consultId = uuidv4();
     const conceptPart = cleanConcept ? ` · Concept: "${cleanConcept}"` : "";

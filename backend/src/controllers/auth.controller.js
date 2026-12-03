@@ -24,6 +24,12 @@ import {
   clearLoginFailures,
   LOGIN_CAPTCHA_THRESHOLD,
 } from "../utils/captcha.js";
+import {
+  validateFullName,
+  validateEmail,
+  validateVietnamPhone,
+  validateStrongPassword,
+} from "../utils/validators.js";
 
 /**
  * GET /api/auth/captcha
@@ -54,12 +60,16 @@ function isStrongPassword(password) {
  */
 export async function login(req, res) {
   try {
-    const { email, password, captchaId, captchaAnswer } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ success: false, error: "Vui lòng nhập đầy đủ email và mật khẩu." });
+    const { email, password, captchaId, captchaAnswer } = req.body || {};
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, error: emailCheck.error });
+    }
+    if (typeof password !== "string" || !password || password.length > 128) {
+      return res.status(400).json({ success: false, error: "Vui lòng nhập mật khẩu hợp lệ." });
     }
 
-    const cleanEmail = String(email).toLowerCase().trim();
+    const cleanEmail = emailCheck.value;
     const clientIp = req.ip || req.socket?.remoteAddress || "unknown";
 
     // Adaptive CAPTCHA: Bắt buộc xác nhận mã SVG khi IP+Email này đã nhập sai >= 3 lần
@@ -295,7 +305,7 @@ export async function googleAuth(req, res) {
  */
 export async function register(req, res) {
   try {
-    const { fullName, email, phone, password, confirmPassword, captchaId, captchaAnswer } = req.body;
+    const { fullName, email, phone, password, confirmPassword, captchaId, captchaAnswer } = req.body || {};
 
     if (!verifyCaptchaChallenge(captchaId, captchaAnswer)) {
       return res.status(400).json({
@@ -305,20 +315,30 @@ export async function register(req, res) {
       });
     }
 
-    if (!fullName || !email || !password) {
-      return res.status(400).json({ success: false, error: "Vui lòng nhập đầy đủ thông tin bắt buộc." });
+    const nameCheck = validateFullName(fullName);
+    if (!nameCheck.valid) {
+      return res.status(400).json({ success: false, error: nameCheck.error });
+    }
+
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      return res.status(400).json({ success: false, error: emailCheck.error });
+    }
+
+    const phoneCheck = validateVietnamPhone(phone, { required: false });
+    if (!phoneCheck.valid) {
+      return res.status(400).json({ success: false, error: phoneCheck.error });
+    }
+
+    const passwordCheck = validateStrongPassword(password);
+    if (!passwordCheck.valid) {
+      return res.status(400).json({ success: false, error: passwordCheck.error });
     }
     if (confirmPassword !== undefined && password !== confirmPassword) {
       return res.status(400).json({ success: false, error: "Mật khẩu xác nhận không khớp." });
     }
-    if (!isStrongPassword(password)) {
-      return res.status(400).json({
-        success: false,
-        error: "Mật khẩu phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.",
-      });
-    }
 
-    const cleanEmail = String(email).toLowerCase().trim();
+    const cleanEmail = emailCheck.value;
     const [existing] = await pool.query(`SELECT id FROM users WHERE email = ? LIMIT 1`, [cleanEmail]);
     if (existing.length > 0) {
       return res.status(409).json({
@@ -330,8 +350,8 @@ export async function register(req, res) {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
     const newId = uuidv4();
-    const cleanName = String(fullName).trim();
-    const cleanPhone = phone ? String(phone).trim() : null;
+    const cleanName = nameCheck.value;
+    const cleanPhone = phoneCheck.value;
 
     await pool.query(
       `INSERT INTO users (id, email, password_hash, full_name, phone, role, auth_provider)
@@ -432,18 +452,17 @@ export async function updateProfile(req, res) {
       });
     }
 
-    const fullName = String(req.body.fullName || "").trim();
-    const phone = req.body.phone ? String(req.body.phone).trim() : null;
+    const nameCheck = validateFullName(req.body.fullName);
+    if (!nameCheck.valid) {
+      return res.status(400).json({ success: false, error: nameCheck.error });
+    }
+    const phoneCheck = validateVietnamPhone(req.body.phone, { required: false });
+    if (!phoneCheck.valid) {
+      return res.status(400).json({ success: false, error: phoneCheck.error });
+    }
 
-    if (!fullName) {
-      return res.status(400).json({ success: false, error: "Họ và tên không được để trống." });
-    }
-    if (phone && !/^(0|\+84)[3|5|7|8|9][0-9]{8}$/.test(phone)) {
-      return res.status(400).json({
-        success: false,
-        error: "Số điện thoại không đúng định dạng (VD: 0901234567).",
-      });
-    }
+    const fullName = nameCheck.value;
+    const phone = phoneCheck.value;
 
     await pool.query(`UPDATE users SET full_name = ?, phone = ? WHERE id = ?`, [fullName, phone, userId]);
 
