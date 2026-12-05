@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import NotificationBell from "../common/NotificationBell";
+import { buildAuthUrl } from "../../utils/authRedirect";
 
 const NAV_LINKS = [
   { href: "/", label: "Trang chủ" },
@@ -23,7 +24,9 @@ const NAV_LINKS = [
 
 export default function Navbar() {
   const { user, logout } = useAuth();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
+  const loginUrl = buildAuthUrl("/dang-nhap", location);
   const navigate = useNavigate();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -243,7 +246,7 @@ export default function Navbar() {
               </div>
             ) : (
               <Link
-                to="/dang-nhap"
+                to={loginUrl}
                 className="min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 rounded-full text-sm font-semibold border border-studio-dark/35 bg-studio-surface/75 text-studio-dark hover:bg-studio-cream hover:border-studio-primary transition-all duration-200"
               >
                 Đăng nhập
@@ -362,7 +365,7 @@ export default function Navbar() {
                 ) : (
                   <div className="grid grid-cols-1 gap-2 pt-1">
                     <Link
-                      to="/dang-nhap"
+                      to={loginUrl}
                       className="min-h-[44px] flex items-center justify-center px-4 py-2.5 rounded-full text-sm font-semibold border border-studio-dark/35 text-studio-dark hover:bg-studio-cream-soft text-center"
                     >
                       Đăng nhập

@@ -37,3 +37,27 @@ export function getPostAuthDestination(user, rawRedirect = "") {
   }
   return "/tai-khoan?tab=bookings";
 }
+
+/**
+ * Tạo URL tới trang đăng nhập/đăng ký kèm tham số ?redirect= trỏ về trang hiện tại
+ * để sau khi xác thực xong khách hàng quay lại đúng nơi trước đó.
+ */
+export function buildAuthUrl(authPath, location) {
+  if (!location) return authPath;
+
+  const currentPath = `${location.pathname || ""}${location.search || ""}${location.hash || ""}`;
+  const safeCurrent = getSafeInternalRedirect(currentPath);
+  if (safeCurrent) {
+    return `${authPath}?redirect=${encodeURIComponent(safeCurrent)}`;
+  }
+
+  // Nếu đang ở sẵn trang đăng nhập/đăng ký có ?redirect= thì giữ nguyên tham số redirect cũ
+  const existingRedirect = getSafeInternalRedirect(
+    new URLSearchParams(location.search || "").get("redirect")
+  );
+  if (existingRedirect) {
+    return `${authPath}?redirect=${encodeURIComponent(existingRedirect)}`;
+  }
+
+  return authPath;
+}

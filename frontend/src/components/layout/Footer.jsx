@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { buildAuthUrl } from "../../utils/authRedirect";
 import { Camera, MapPin, Phone, Mail, Clock, ArrowUpRight } from "lucide-react";
 
 const EXPLORE_LINKS = [
@@ -16,6 +17,9 @@ const SOCIAL_LINKS = [
 ];
 
 export default function Footer() {
+  const location = useLocation();
+  const loginUrl = buildAuthUrl("/dang-nhap", location);
+  const registerUrl = buildAuthUrl("/dang-ky", location);
   return (
     <footer className="bg-studio-dark text-white border-t-4 border-studio-primary">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-12">
@@ -138,7 +142,7 @@ export default function Footer() {
               </p>
               <div className="space-y-3 pt-1">
                 <Link
-                  to="/dang-ky"
+                  to={registerUrl}
                   className="min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-studio-cream hover:bg-white text-studio-dark text-sm font-semibold transition-colors duration-200 shadow-xs"
                 >
                   <span>Đăng ký ngay</span>
@@ -146,7 +150,7 @@ export default function Footer() {
                 </Link>
                 <p className="text-xs text-studio-cream/85 text-center">
                   Đã có tài khoản?{" "}
-                  <Link to="/dang-nhap" className="text-white font-semibold underline underline-offset-4 hover:text-studio-cream">
+                  <Link to={loginUrl} className="text-white font-semibold underline underline-offset-4 hover:text-studio-cream">
                     Đăng nhập
                   </Link>
                 </p>

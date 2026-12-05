@@ -4,6 +4,7 @@ import { GoogleLogin } from "@react-oauth/google";
 import { Loader2 } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useAuth } from "../../context/AuthContext";
+import { getPostAuthDestination } from "../../utils/authRedirect";
 
 export default function GoogleAuthButton({ redirectTo = "/", text = "continue_with", onError }) {
   const { login } = useAuth();
@@ -44,13 +45,7 @@ export default function GoogleAuthButton({ redirectTo = "/", text = "continue_wi
       const res = await axiosClient.post("/api/auth/google", { credential });
       if (res.data?.success && res.data.token) {
         login(res.data.token, res.data.user);
-        if (res.data.user.role === "ADMIN") {
-          navigate("/admin", { replace: true });
-        } else if (res.data.user.role === "PHOTOGRAPHER") {
-          navigate("/photographer", { replace: true });
-        } else {
-          navigate(redirectTo, { replace: true });
-        }
+        navigate(getPostAuthDestination(res.data.user, redirectTo), { replace: true });
       }
     } catch (err) {
       onError?.(err?.response?.data?.error || "Đăng nhập bằng Google thất bại. Vui lòng thử lại.");
