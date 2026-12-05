@@ -60,7 +60,7 @@ export async function emitNotification({
     const createdAt = new Date().toISOString();
 
     await pool.query(
-      `INSERT INTO notifications (id, recipient_role, recipient_user_id, type, title, message, link, is_read)
+      `INSERT INTO thong_bao (ma_thong_bao, vai_tro_nhan, ma_nguoi_nhan, loai_thong_bao, tieu_de, noi_dung, duong_dan_dich, da_doc)
        VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
       [id, recipientRole, recipientUserId, type, String(title).slice(0, 200), String(message), link]
     );
@@ -108,8 +108,8 @@ export async function notifyPhotographerByProfileId(
 ) {
   if (!photographerId) return null;
   try {
-    const [rows] = await pool.query(`SELECT user_id FROM photographers WHERE id = ? LIMIT 1`, [photographerId]);
-    const linkedUserId = rows[0]?.user_id;
+    const [rows] = await pool.query(`SELECT ma_nguoi_dung FROM nhiep_anh_gia WHERE ma_nhiep_anh_gia = ? LIMIT 1`, [photographerId]);
+    const linkedUserId = rows[0]?.ma_nguoi_dung;
     if (!linkedUserId) return null;
 
     return await emitNotification({
@@ -143,7 +143,7 @@ export async function recordAuditLog({
     const actorRole = actor?.role || "SYSTEM";
 
     await pool.query(
-      `INSERT INTO audit_logs (id, actor_id, actor_name, actor_role, action, entity_type, entity_id, summary)
+      `INSERT INTO nhat_ky_hoat_dong (ma_nhat_ky, ma_nguoi_thuc_hien, ten_nguoi_thuc_hien, vai_tro_thuc_hien, hanh_dong, loai_doi_tuong, ma_doi_tuong, mo_ta_chi_tiet)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [id, actorId, String(actorName).slice(0, 150), actorRole, action, entityType, String(entityId), String(summary)]
     );

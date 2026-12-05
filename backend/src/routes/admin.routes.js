@@ -24,6 +24,9 @@ import {
   confirmFullPayment,
   updateBookingStatus,
   changeBookingPhotographer,
+  adminCancelBooking,
+  reviewCancellationException,
+  confirmRefundCompleted,
 } from "../controllers/booking.controller.js";
 import {
   getAllAlbumsAdmin,
@@ -79,6 +82,9 @@ router.patch("/bookings/:id/confirm-deposit", confirmDeposit);
 router.patch("/bookings/:id/confirm-full-payment", confirmFullPayment);
 router.patch("/bookings/:id/status", updateBookingStatus);
 router.patch("/bookings/:id/photographer", changeBookingPhotographer);
+router.patch("/bookings/:id/admin-cancel", adminCancelBooking);
+router.patch("/bookings/:id/review-cancellation", reviewCancellationException);
+router.patch("/bookings/:id/confirm-refund", confirmRefundCompleted);
 
 // Albums Management
 router.get("/albums", getAllAlbumsAdmin);

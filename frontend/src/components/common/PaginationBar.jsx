@@ -25,10 +25,13 @@ export default function PaginationBar({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-[#FAF9F5] border-t border-[#DDD8CC] text-xs text-[#4F564D]">
-      <span>
-        Hiển thị <strong className="text-[#1E231D]">{startIdx}–{endIdx}</strong> trên tổng số{" "}
-        <strong className="text-[#1E231D]">{totalItems}</strong> {itemLabel}
+    <nav
+      aria-label="Phân trang"
+      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 bg-studio-cream-soft/80 border-t border-studio-border text-xs sm:text-sm text-studio-muted"
+    >
+      <span className="tabular-nums">
+        Hiển thị <strong className="text-studio-text font-semibold">{startIdx}–{endIdx}</strong> trên tổng số{" "}
+        <strong className="text-studio-text font-semibold">{totalItems}</strong> {itemLabel}
       </span>
 
       <div className="inline-flex items-center gap-1.5">
@@ -36,37 +39,44 @@ export default function PaginationBar({
           type="button"
           disabled={page <= 1}
           onClick={() => onPageChange?.(page - 1)}
-          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#DDD8CC] bg-white text-[#1E231D] font-semibold hover:border-[#8B9E7B] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+          aria-label="Trang trước"
+          className="min-h-[44px] inline-flex items-center gap-1 px-3.5 py-2 rounded-full border border-studio-border bg-studio-surface text-studio-text text-xs font-semibold hover:border-studio-primary hover:bg-studio-cream-soft disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
         >
-          <ChevronLeft className="w-3.5 h-3.5" />
+          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           <span>Trước</span>
         </button>
 
-        {pages.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => onPageChange?.(p)}
-            className={`w-8 h-8 rounded-full font-semibold transition-colors cursor-pointer ${
-              p === page
-                ? "bg-[#3E5C3B] text-white shadow-sm"
-                : "bg-white border border-[#DDD8CC] text-[#4F564D] hover:border-[#8B9E7B] hover:text-[#1E231D]"
-            }`}
-          >
-            {p}
-          </button>
-        ))}
+        {pages.map((p) => {
+          const isCurrent = p === page;
+          return (
+            <button
+              key={p}
+              type="button"
+              onClick={() => onPageChange?.(p)}
+              aria-current={isCurrent ? "page" : undefined}
+              aria-label={`Trang ${p}`}
+              className={`min-w-[44px] min-h-[44px] rounded-full text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
+                isCurrent
+                  ? "bg-studio-dark text-white shadow-xs"
+                  : "bg-studio-surface border border-studio-border text-studio-text hover:border-studio-primary hover:bg-studio-cream-soft"
+              }`}
+            >
+              {p}
+            </button>
+          );
+        })}
 
         <button
           type="button"
           disabled={page >= totalPages}
           onClick={() => onPageChange?.(page + 1)}
-          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-[#DDD8CC] bg-white text-[#1E231D] font-semibold hover:border-[#8B9E7B] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+          aria-label="Trang sau"
+          className="min-h-[44px] inline-flex items-center gap-1 px-3.5 py-2 rounded-full border border-studio-border bg-studio-surface text-studio-text text-xs font-semibold hover:border-studio-primary hover:bg-studio-cream-soft disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer transition-colors"
         >
           <span>Sau</span>
-          <ChevronRight className="w-3.5 h-3.5" />
+          <ChevronRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
-    </div>
+    </nav>
   );
 }

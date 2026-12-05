@@ -15,6 +15,7 @@ const BookingPage = lazy(() => import("./pages/client/BookingPage"));
 const LoginPage = lazy(() => import("./pages/client/LoginPage"));
 const RegisterPage = lazy(() => import("./pages/client/RegisterPage"));
 const ForgotPasswordPage = lazy(() => import("./pages/client/ForgotPasswordPage"));
+const VnpayReturnPage = lazy(() => import("./pages/client/VnpayReturnPage"));
 const AccountPage = lazy(() => import("./pages/client/AccountPage"));
 const NotFoundPage = lazy(() => import("./pages/client/NotFoundPage"));
 
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="/dang-nhap" element={<LoginPage />} />
           <Route path="/dang-ky" element={<RegisterPage />} />
           <Route path="/quen-mat-khau" element={<ForgotPasswordPage />} />
+          <Route path="/ket-qua-thanh-toan" element={<VnpayReturnPage />} />
           <Route
             path="/tai-khoan"
             element={

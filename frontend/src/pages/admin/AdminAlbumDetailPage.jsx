@@ -48,6 +48,16 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
 
   const multiFileInputRef = useRef(null);
   const singleFinalInputRef = useRef(null);
+  const blobUrlsRef = useRef(new Set());
+
+  // Thu hồi toàn bộ blob: URL còn tồn tại khi rời trang để chống rò rỉ bộ nhớ (HIGH-09)
+  useEffect(() => {
+    const urls = blobUrlsRef.current;
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u));
+      urls.clear();
+    };
+  }, []);
 
   const authToken = localStorage.getItem(TOKEN_KEY) || "";
   const effectiveMediaToken = album?.mediaToken || authToken;
@@ -62,6 +72,8 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
     try {
       const res = await axiosClient.get(`${apiPrefix}/${id}`);
       setAlbum(res.data?.data || null);
+    } catch {
+      setAlbum(null);
     } finally {
       setLoading(false);
     }
@@ -75,10 +87,11 @@ export default function AdminAlbumDetailPage({ portalMode = "admin" }) {
   const handleSelectMultipleFiles = (e) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
-    const staged = Array.from(fileList).map((file) => ({
-      file,
-      previewUrl: URL.createObjectURL(file),
-    }));
+    const staged = Array.from(fileList).map((file) => {
+      const url = URL.createObjectURL(file);
+      blobUrlsRef.current.add(url);
+      return { file, previewUrl: url };
+    });
     setPendingBatchFiles(staged);
     if (multiFileInputRef.current) multiFileInputRef.current.value = "";
   };

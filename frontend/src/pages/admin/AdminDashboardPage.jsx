@@ -1,11 +1,14 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import axiosClient from "../../api/axiosClient";
 import { formatVND } from "../../utils/format";
-import DashboardCharts from "../../components/admin/DashboardCharts";
+import { useToast } from "../../context/ToastContext";
 import { DollarSign, ClipboardList, Camera, Image as ImageIcon, Clock, ArrowRight, Calendar } from "lucide-react";
 
+const DashboardCharts = lazy(() => import("../../components/admin/DashboardCharts"));
+
 export default function AdminDashboardPage() {
+  const toast = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -27,16 +30,17 @@ export default function AdminDashboardPage() {
   const handleQuickDeposit = async (bookingId) => {
     try {
       await axiosClient.patch(`/api/admin/bookings/${bookingId}/confirm-deposit`);
+      toast.success("Đã duyệt cọc thành công.");
       fetchStats();
     } catch (err) {
-      alert(err?.response?.data?.error || "Duyệt cọc thất bại.");
+      toast.error(err?.response?.data?.error || "Duyệt cọc thất bại.");
     }
   };
 
   if (loading) return <div className="py-16 text-center text-[#8C9488]">Đang tải tổng quan studio...</div>;
   if (!data) return <div className="py-16 text-center text-red-600">Không thể tải dữ liệu Dashboard.</div>;
 
-  const { kpis, monthlyData, serviceData, photographerData, todayBookings, latestBookings } = data;
+  const { kpis, financialSummary = {}, monthlyData, serviceData, photographerData, todayBookings, latestBookings } = data;
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -50,10 +54,10 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="bg-white rounded-3xl p-6 border border-[#DDD8CC] shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#8C9488]">Doanh thu cọc đã nhận</span>
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#8C9488]">Doanh thu thực nhận</span>
             <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><DollarSign className="w-5 h-5" /></div>
           </div>
-          <p className="text-2xl font-bold text-[#1E231D]">{formatVND(kpis.totalDepositReceived)}</p>
+          <p className="text-2xl font-bold text-[#1E231D] tabular-nums">{formatVND(kpis.totalDepositReceived)}</p>
         </div>
 
         <div className="bg-white rounded-3xl p-6 border border-[#DDD8CC] shadow-sm">
@@ -87,7 +91,47 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      <DashboardCharts monthlyData={monthlyData} serviceData={serviceData} photographerData={photographerData} />
+      {/* Dải đối soát dòng tiền tách lớp (Hoàn tiền / Bảo lưu / Mất cọc / Ngoại lệ) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-[#FAF9F5] rounded-2xl px-5 py-4 border border-[#DDD8CC] flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">Cọc chờ hoàn tiền</p>
+            <p className="text-lg font-bold text-[#1E231D] mt-0.5 tabular-nums">{formatVND(financialSummary.pendingRefundAmount || 0)}</p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">
+            {financialSummary.pendingRefundCount || 0} đơn
+          </span>
+        </div>
+        <div className="bg-[#FAF9F5] rounded-2xl px-5 py-4 border border-[#DDD8CC] flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-sky-800">Cọc đang bảo lưu</p>
+            <p className="text-lg font-bold text-[#1E231D] mt-0.5 tabular-nums">{formatVND(financialSummary.creditHoldAmount || 0)}</p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-sky-100 text-sky-800">
+            {financialSummary.creditHoldCount || 0} đơn
+          </span>
+        </div>
+        <div className="bg-[#FAF9F5] rounded-2xl px-5 py-4 border border-[#DDD8CC] flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#3E5C3B]">Cọc giữ lại (Mất cọc)</p>
+            <p className="text-lg font-bold text-[#1E231D] mt-0.5 tabular-nums">{formatVND(financialSummary.forfeitedDepositAmount || 0)}</p>
+          </div>
+          <span className="text-[11px] text-[#8C9488]">Đã cộng vào doanh thu</span>
+        </div>
+        <div className="bg-[#FAF9F5] rounded-2xl px-5 py-4 border border-[#DDD8CC] flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-purple-800">Ngoại lệ chờ duyệt</p>
+            <p className="text-lg font-bold text-[#1E231D] mt-0.5">{financialSummary.pendingExceptionCount || 0} <span className="text-xs font-normal text-[#8C9488]">yêu cầu</span></p>
+          </div>
+          <Link to="/admin/bookings" className="text-xs font-semibold text-purple-700 hover:underline">
+            Xử lý →
+          </Link>
+        </div>
+      </div>
+
+      <Suspense fallback={<div className="bg-white rounded-3xl p-8 border border-[#DDD8CC] text-center text-xs text-[#4F564D]">Đang tải biểu đồ thống kê...</div>}>
+        <DashboardCharts monthlyData={monthlyData} serviceData={serviceData} photographerData={photographerData} />
+      </Suspense>
 
       {/* Ca chụp hôm nay */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#DDD8CC] shadow-sm">

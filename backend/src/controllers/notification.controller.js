@@ -1,24 +1,17 @@
 /**
  * @file backend/src/controllers/notification.controller.js
- * @description RESTful API & SSE Stream cho Thông báo thời gian thực + Nhật ký hoạt động (Audit Log).
+ * @description RESTful API & SSE Stream cho Thông báo thời gian thực (bảng thong_bao) + Nhật ký hoạt động (bảng nhat_ky_hoat_dong).
  */
 
 import { pool } from "../config/db.js";
 import { verifyJwtAndLoadUser, signSseToken } from "../middlewares/auth.middleware.js";
 import { registerSseClient } from "../utils/realtime.js";
 
-/**
- * POST /api/notifications/stream-token
- * Cấp SSE Token ngắn hạn 5 phút (chỉ có quyền nghe luồng thông báo) qua Bearer Auth.
- */
 export async function issueNotificationStreamToken(req, res) {
   const streamToken = signSseToken(req.user.userId);
   return res.json({ success: true, streamToken });
 }
 
-/**
- * GET /api/notifications/stream?token=... (SSE Real-time)
- */
 export async function streamNotifications(req, res) {
   const authHeader = req.headers.authorization || "";
   const isFromHeader = authHeader.startsWith("Bearer ");
@@ -46,9 +39,6 @@ export async function streamNotifications(req, res) {
   return registerSseClient(req, res, session);
 }
 
-/**
- * GET /api/notifications
- */
 export async function getNotifications(req, res) {
   try {
     const { userId, role } = req.user;
@@ -56,30 +46,30 @@ export async function getNotifications(req, res) {
 
     if (role === "ADMIN") {
       [rows] = await pool.query(
-        `SELECT * FROM notifications
-         WHERE recipient_role = 'ADMIN'
-         ORDER BY created_at DESC
+        `SELECT * FROM thong_bao
+         WHERE vai_tro_nhan = 'ADMIN'
+         ORDER BY ngay_tao DESC
          LIMIT 30`
       );
     } else {
       [rows] = await pool.query(
-        `SELECT * FROM notifications
-         WHERE recipient_role = ? AND recipient_user_id = ?
-         ORDER BY created_at DESC
+        `SELECT * FROM thong_bao
+         WHERE vai_tro_nhan = ? AND ma_nguoi_nhan = ?
+         ORDER BY ngay_tao DESC
          LIMIT 30`,
         [role, userId]
       );
     }
 
     const data = rows.map((n) => ({
-      id: n.id,
-      recipientRole: n.recipient_role,
-      type: n.type,
-      title: n.title,
-      message: n.message,
-      link: n.link,
-      isRead: Boolean(n.is_read),
-      createdAt: n.created_at,
+      id: n.ma_thong_bao,
+      recipientRole: n.vai_tro_nhan,
+      type: n.loai_thong_bao,
+      title: n.tieu_de,
+      message: n.noi_dung,
+      link: n.duong_dan_dich,
+      isRead: Boolean(n.da_doc),
+      createdAt: n.ngay_tao,
     }));
 
     const unreadCount = data.filter((n) => !n.isRead).length;
@@ -90,9 +80,6 @@ export async function getNotifications(req, res) {
   }
 }
 
-/**
- * PATCH /api/notifications/:id/read
- */
 export async function markNotificationRead(req, res) {
   try {
     const { id } = req.params;
@@ -100,12 +87,12 @@ export async function markNotificationRead(req, res) {
 
     if (role === "ADMIN") {
       await pool.query(
-        `UPDATE notifications SET is_read = 1 WHERE id = ? AND recipient_role = 'ADMIN'`,
+        `UPDATE thong_bao SET da_doc = 1 WHERE ma_thong_bao = ? AND vai_tro_nhan = 'ADMIN'`,
         [id]
       );
     } else {
       await pool.query(
-        `UPDATE notifications SET is_read = 1 WHERE id = ? AND recipient_role = ? AND recipient_user_id = ?`,
+        `UPDATE thong_bao SET da_doc = 1 WHERE ma_thong_bao = ? AND vai_tro_nhan = ? AND ma_nguoi_nhan = ?`,
         [id, role, userId]
       );
     }
@@ -117,18 +104,15 @@ export async function markNotificationRead(req, res) {
   }
 }
 
-/**
- * PATCH /api/notifications/read-all
- */
 export async function markAllNotificationsRead(req, res) {
   try {
     const { userId, role } = req.user;
 
     if (role === "ADMIN") {
-      await pool.query(`UPDATE notifications SET is_read = 1 WHERE recipient_role = 'ADMIN' AND is_read = 0`);
+      await pool.query(`UPDATE thong_bao SET da_doc = 1 WHERE vai_tro_nhan = 'ADMIN' AND da_doc = 0`);
     } else {
       await pool.query(
-        `UPDATE notifications SET is_read = 1 WHERE recipient_role = ? AND recipient_user_id = ? AND is_read = 0`,
+        `UPDATE thong_bao SET da_doc = 1 WHERE vai_tro_nhan = ? AND ma_nguoi_nhan = ? AND da_doc = 0`,
         [role, userId]
       );
     }
@@ -140,9 +124,6 @@ export async function markAllNotificationsRead(req, res) {
   }
 }
 
-/**
- * GET /api/admin/audit-logs?entityType=...&q=...&page=1&limit=20
- */
 export async function getAuditLogsAdmin(req, res) {
   try {
     const { entityType, q } = req.query;
@@ -154,33 +135,33 @@ export async function getAuditLogsAdmin(req, res) {
     const params = [];
 
     if (entityType && entityType !== "ALL") {
-      whereSql += ` AND entity_type = ?`;
+      whereSql += ` AND loai_doi_tuong = ?`;
       params.push(String(entityType));
     }
 
     if (q && String(q).trim()) {
       const like = `%${String(q).trim()}%`;
-      whereSql += ` AND (actor_name LIKE ? OR action LIKE ? OR summary LIKE ? OR entity_id LIKE ?)`;
+      whereSql += ` AND (ten_nguoi_thuc_hien LIKE ? OR hanh_dong LIKE ? OR mo_ta_chi_tiet LIKE ? OR ma_doi_tuong LIKE ?)`;
       params.push(like, like, like, like);
     }
 
-    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM audit_logs${whereSql}`, params);
+    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM nhat_ky_hoat_dong${whereSql}`, params);
     const total = Number(countRows[0]?.cnt || 0);
 
     const [rows] = await pool.query(
-      `SELECT * FROM audit_logs${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      `SELECT * FROM nhat_ky_hoat_dong${whereSql} ORDER BY ngay_tao DESC LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );
     const data = rows.map((r) => ({
-      id: r.id,
-      actorId: r.actor_id,
-      actorName: r.actor_name,
-      actorRole: r.actor_role,
-      action: r.action,
-      entityType: r.entity_type,
-      entityId: r.entity_id,
-      summary: r.summary,
-      createdAt: r.created_at,
+      id: r.ma_nhat_ky,
+      actorId: r.ma_nguoi_thuc_hien,
+      actorName: r.ten_nguoi_thuc_hien,
+      actorRole: r.vai_tro_thuc_hien,
+      action: r.hanh_dong,
+      entityType: r.loai_doi_tuong,
+      entityId: r.ma_doi_tuong,
+      summary: r.mo_ta_chi_tiet,
+      createdAt: r.ngay_tao,
     }));
 
     return res.json({

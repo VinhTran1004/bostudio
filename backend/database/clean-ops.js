@@ -1,7 +1,7 @@
 /**
  * @file backend/database/clean-ops.js
- * @description Script dọn sạch toàn bộ dữ liệu vận hành phát sinh (đơn đặt lịch, album, ảnh, đánh giá,
- * thông báo, nhật ký hoạt động, lịch nghỉ phép) — GIỮ NGUYÊN 100% gói dịch vụ, concept, nhiếp ảnh gia và tài khoản.
+ * @description Script dọn sạch toàn bộ dữ liệu vận hành phát sinh (đơn đặt lịch, bộ ảnh, ảnh, đánh giá,
+ * thông báo, nhật ký hoạt động, lịch nghỉ phép) — GIỮ NGUYÊN 100% gói dịch vụ, chủ đề chụp, nhiếp ảnh gia và tài khoản.
  *
  * Cách dùng trên Local:
  *   node backend/database/clean-ops.js
@@ -17,17 +17,18 @@ import { pool } from "../src/config/db.js";
 import { pruneOrphanStorageFiles } from "../src/utils/fileStorage.js";
 
 const OPS_TABLES = [
-  "reviews",
-  "notifications",
-  "audit_logs",
-  "photos",
-  "albums",
-  "bookings",
-  "photographer_leaves",
+  "danh_gia",
+  "thong_bao",
+  "nhat_ky_hoat_dong",
+  "giao_dich_thanh_toan",
+  "anh_trong_bo",
+  "bo_anh",
+  "don_dat_lich",
+  "lich_nghi_phep",
 ];
 
 async function main() {
-  console.log("--- Đang dọn sạch 7 bảng dữ liệu vận hành (giữ nguyên Dịch vụ, Concept, Nhiếp ảnh gia & Tài khoản) ---");
+  console.log("--- Đang dọn sạch 7 bảng dữ liệu vận hành (giữ nguyên Gói dịch vụ, Chủ đề chụp, Nhiếp ảnh gia & Người dùng) ---");
 
   for (const table of OPS_TABLES) {
     const [result] = await pool.query(`DELETE FROM \`${table}\``);
@@ -38,7 +39,7 @@ async function main() {
   console.log(
     `--- Đã dọn tệp ảnh mồ côi: ${pruned.removedPublic} ảnh public, ${pruned.removedPrivate} ảnh private ---`
   );
-  console.log("Dọn dẹp dữ liệu vận hành thành công! Gói chụp, Concept, Đội ngũ và Tài khoản vẫn được giữ nguyên.");
+  console.log("Dọn dẹp dữ liệu vận hành thành công! Gói chụp, Chủ đề, Đội ngũ và Tài khoản vẫn được giữ nguyên.");
 }
 
 main()

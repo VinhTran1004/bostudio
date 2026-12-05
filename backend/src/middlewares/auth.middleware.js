@@ -17,12 +17,17 @@ export function getJwtSecret() {
   const configured = process.env.JWT_SECRET?.trim();
   if (configured) return configured;
 
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("[SECURITY FATAL] Thiếu biến môi trường JWT_SECRET trong môi trường production!");
+  const isExplicitDevOrTest =
+    process.env.NODE_ENV === "development" ||
+    process.env.NODE_ENV === "test" ||
+    process.execArgv?.includes("--test");
+
+  if (!isExplicitDevOrTest) {
+    throw new Error("[SECURITY FATAL] Thiếu biến môi trường JWT_SECRET! Vui lòng khai báo JWT_SECRET trong .env.");
   }
   if (!warnedFallbackSecret) {
     warnedFallbackSecret = true;
-    console.warn("[Security Notice] Chưa cấu hình JWT_SECRET trong .env — đang dùng khóa mặc định cho môi trường phát triển.");
+    console.warn("[Security Notice] Chưa cấu hình JWT_SECRET trong .env — đang dùng khóa mặc định cho môi trường phát triển/kiểm thử.");
   }
   return DEV_FALLBACK_JWT_SECRET;
 }
@@ -106,8 +111,8 @@ export async function verifyJwtAndLoadUser(
   }
 
   const [rows] = await pool.query(
-    `SELECT id, email, full_name, phone, role, auth_provider, avatar_url, password_changed_at
-     FROM users WHERE id = ? LIMIT 1`,
+    `SELECT ma_nguoi_dung, email, ho_ten, so_dien_thoai, vai_tro, nguon_dang_nhap, anh_dai_dien, thoi_diem_doi_mat_khau
+     FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1`,
     [targetUserId]
   );
   const userRow = rows[0];
@@ -118,8 +123,8 @@ export async function verifyJwtAndLoadUser(
   }
 
   // Thu hồi tức thì mọi JWT đã cấp trước thời điểm người dùng đổi mật khẩu
-  if (userRow.password_changed_at && decoded?.iat) {
-    const changedAtMs = new Date(userRow.password_changed_at).getTime();
+  if (userRow.thoi_diem_doi_mat_khau && decoded?.iat) {
+    const changedAtMs = new Date(userRow.thoi_diem_doi_mat_khau).getTime();
     const tokenIssuedMs = Number(decoded.iat) * 1000;
     if (!Number.isNaN(changedAtMs) && tokenIssuedMs + 1000 < changedAtMs) {
       const err = new Error("Mật khẩu tài khoản vừa được thay đổi. Vui lòng đăng nhập lại để tiếp tục.");
@@ -129,14 +134,14 @@ export async function verifyJwtAndLoadUser(
   }
 
   return {
-    id: userRow.id,
-    userId: userRow.id,
+    id: userRow.ma_nguoi_dung,
+    userId: userRow.ma_nguoi_dung,
     email: userRow.email,
-    fullName: userRow.full_name,
-    phone: userRow.phone,
-    role: userRow.role,
-    authProvider: userRow.auth_provider || "LOCAL",
-    avatarUrl: userRow.avatar_url || null,
+    fullName: userRow.ho_ten,
+    phone: userRow.so_dien_thoai,
+    role: userRow.vai_tro,
+    authProvider: userRow.nguon_dang_nhap || "LOCAL",
+    avatarUrl: userRow.anh_dai_dien || null,
   };
 }
 
@@ -170,6 +175,22 @@ export async function verifyToken(req, res, next) {
       error: "Lỗi máy chủ khi xác thực phiên đăng nhập.",
     });
   }
+}
+
+/**
+ * Middleware: Xác thực tùy chọn — nếu có Bearer token hợp lệ thì gắn `req.user`,
+ * nếu không có hoặc hết hạn thì vẫn cho đi tiếp (dùng cho API công khai có dữ liệu nâng cao cho nhân sự).
+ */
+export async function optionalAuth(req, res, next) {
+  const authHeader = req.headers.authorization || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+  if (!token) return next();
+  try {
+    req.user = await verifyJwtAndLoadUser(token);
+  } catch {
+    req.user = null;
+  }
+  return next();
 }
 
 /**
@@ -224,7 +245,7 @@ export async function requirePhotographer(req, res, next) {
 
   try {
     const [rows] = await pool.query(
-      `SELECT id, full_name, specialty, experience_years, avatar_url, bio FROM photographers WHERE user_id = ? LIMIT 1`,
+      `SELECT ma_nhiep_anh_gia, ho_ten, so_truong, so_nam_kinh_nghiem, anh_dai_dien, gioi_thieu FROM nhiep_anh_gia WHERE ma_nguoi_dung = ? LIMIT 1`,
       [req.user.userId]
     );
     const profile = rows[0];
@@ -235,12 +256,12 @@ export async function requirePhotographer(req, res, next) {
       });
     }
     req.photographer = {
-      id: profile.id,
-      fullName: profile.full_name,
-      specialty: profile.specialty,
-      experienceYears: Number(profile.experience_years),
-      avatarUrl: profile.avatar_url,
-      bio: profile.bio,
+      id: profile.ma_nhiep_anh_gia,
+      fullName: profile.ho_ten,
+      specialty: profile.so_truong,
+      experienceYears: Number(profile.so_nam_kinh_nghiem),
+      avatarUrl: profile.anh_dai_dien,
+      bio: profile.gioi_thieu,
     };
     return next();
   } catch (error) {

@@ -1,6 +1,6 @@
 /**
  * @file backend/src/config/migrate.js
- * @description Tự động kiểm tra và bổ sung các cột nghiệp vụ mới vào MySQL (không làm mất dữ liệu cũ).
+ * @description Tự động kiểm tra và bổ sung các cột nghiệp vụ mới vào 11 bảng tiếng Việt không dấu (không làm mất dữ liệu cũ).
  */
 
 import { pool } from "./db.js";
@@ -57,286 +57,167 @@ async function addCheckConstraintIfSupported(tableName, constraintName, checkExp
       console.log(`[DB Migrate] Đã bổ sung ràng buộc CHECK ${tableName}.${constraintName}`);
     }
   } catch {
-    // Tương thích ngược với các bản MySQL 5.7 cũ trên WampServer chưa hỗ trợ CHECK constraint
+    // Tương thích ngược với các bản MySQL 5.7 cũ chưa hỗ trợ CHECK constraint
   }
 }
 
 export async function ensureSchemaUpgrades() {
   try {
-    // 1. Theo dõi số tiền thực thu (paid_amount) & quyết toán 100% của Booking
-    await addColumnIfMissing("bookings", "paid_amount", "DECIMAL(12, 2) NOT NULL DEFAULT 0.00");
-    await addColumnIfMissing("bookings", "is_fully_paid", "BOOLEAN NOT NULL DEFAULT FALSE");
-    await addColumnIfMissing("bookings", "final_paid_at", "DATETIME(3) NULL");
+    // 1. Theo dõi số tiền thực thu & quyết toán 100% của don_dat_lich
+    await addColumnIfMissing("don_dat_lich", "so_tien_da_tra", "DECIMAL(12, 2) NOT NULL DEFAULT 0.00");
+    await addColumnIfMissing("don_dat_lich", "da_thanh_toan_du", "BOOLEAN NOT NULL DEFAULT FALSE");
+    await addColumnIfMissing("don_dat_lich", "thoi_diem_quyet_toan", "DATETIME(3) NULL");
 
-    // Quy đổi an toàn dữ liệu cũ chưa ghi nhận paid_amount (idempotent, không làm mất dữ liệu)
     await pool.query(`
-      UPDATE \`bookings\`
-      SET \`paid_amount\` = CASE
-        WHEN \`is_fully_paid\` = 1 OR \`status\` = 'HOAN_THANH' THEN \`total_price\`
-        ELSE \`deposit_amount\`
+      UPDATE \`don_dat_lich\`
+      SET \`so_tien_da_tra\` = CASE
+        WHEN \`da_thanh_toan_du\` = 1 OR \`trang_thai\` = 'HOAN_THANH' THEN \`tong_tien\`
+        ELSE \`tien_coc\`
       END
-      WHERE \`paid_amount\` = 0
-        AND \`status\` IN ('DA_COC', 'DANG_CHUP', 'CHO_DUYET_ANH', 'DANG_RETOUCH', 'HOAN_THANH')
+      WHERE \`so_tien_da_tra\` = 0
+        AND \`trang_thai\` IN ('DA_COC', 'DANG_CHUP', 'CHO_DUYET_ANH', 'DANG_RETOUCH', 'HOAN_THANH')
     `);
 
-    // 2. Định mức số ảnh retouch trong gói & phụ phí vượt định mức của Service
-    await addColumnIfMissing("services", "included_retouch_count", "INT NOT NULL DEFAULT 10");
-    await addColumnIfMissing("services", "extra_retouch_price", "DECIMAL(12, 2) NOT NULL DEFAULT 50000.00");
+    // 2. Định mức số ảnh chỉnh sửa trong gói & phụ phí vượt định mức
+    await addColumnIfMissing("goi_dich_vu", "so_anh_chinh_sua_mac_dinh", "INT NOT NULL DEFAULT 10");
+    await addColumnIfMissing("goi_dich_vu", "phi_chinh_sua_them", "DECIMAL(12, 2) NOT NULL DEFAULT 50000.00");
 
-    // 3. Ghi chú yêu cầu chỉnh sửa lại (Revision) ở cấp Album & từng Ảnh + giữ ảnh gốc watermark để so sánh Before/After
-    await addColumnIfMissing("albums", "revision_note", "TEXT NULL");
-    await addColumnIfMissing("albums", "revision_count", "INT NOT NULL DEFAULT 0");
-    await addColumnIfMissing("photos", "needs_revision", "BOOLEAN NOT NULL DEFAULT FALSE");
-    await addColumnIfMissing("photos", "revision_note", "TEXT NULL");
-    await addColumnIfMissing("photos", "original_watermark_url", "VARCHAR(500) NULL");
+    // 3. Ghi chú yêu cầu chỉnh sửa lại ở cấp bo_anh & anh_trong_bo
+    await addColumnIfMissing("bo_anh", "ghi_chu_sua_lai", "TEXT NULL");
+    await addColumnIfMissing("bo_anh", "so_lan_sua_lai", "INT NOT NULL DEFAULT 0");
+    await addColumnIfMissing("anh_trong_bo", "can_chinh_sua_lai", "BOOLEAN NOT NULL DEFAULT FALSE");
+    await addColumnIfMissing("anh_trong_bo", "ghi_chu_sua_lai", "TEXT NULL");
+    await addColumnIfMissing("anh_trong_bo", "anh_goc_xem_truoc", "VARCHAR(500) NULL");
 
-    // 4. Hỗ trợ đăng nhập & đăng ký bằng tài khoản Google (OAuth 2.0) + Thu hồi JWT khi đổi mật khẩu + Quên mật khẩu OTP
-    await addColumnIfMissing("users", "google_id", "VARCHAR(191) NULL UNIQUE");
-    await addColumnIfMissing("users", "auth_provider", "ENUM('LOCAL', 'GOOGLE') NOT NULL DEFAULT 'LOCAL'");
-    await addColumnIfMissing("users", "avatar_url", "VARCHAR(500) NULL");
-    await addColumnIfMissing("users", "password_changed_at", "DATETIME(3) NULL");
-    await addColumnIfMissing("users", "reset_token_hash", "VARCHAR(64) NULL");
-    await addColumnIfMissing("users", "reset_token_expires", "DATETIME(3) NULL");
-    await pool.query("ALTER TABLE `users` MODIFY COLUMN `password_hash` VARCHAR(255) NULL");
+    // 4. Google OAuth 2.0 + Thu hồi JWT khi đổi mật khẩu + Quên mật khẩu OTP
+    await addColumnIfMissing("nguoi_dung", "ma_google", "VARCHAR(191) NULL UNIQUE");
+    await addColumnIfMissing("nguoi_dung", "nguon_dang_nhap", "ENUM('LOCAL', 'GOOGLE') NOT NULL DEFAULT 'LOCAL'");
+    await addColumnIfMissing("nguoi_dung", "anh_dai_dien", "VARCHAR(500) NULL");
+    await addColumnIfMissing("nguoi_dung", "thoi_diem_doi_mat_khau", "DATETIME(3) NULL");
+    await addColumnIfMissing("nguoi_dung", "ma_otp_khoi_phuc", "VARCHAR(64) NULL");
+    await addColumnIfMissing("nguoi_dung", "han_otp_khoi_phuc", "DATETIME(3) NULL");
+    await pool.query("ALTER TABLE `nguoi_dung` MODIFY COLUMN `mat_khau_ma_hoa` VARCHAR(255) NULL");
 
-    // 4b. Friendly Slug URL cho 3 thực thể công khai (che khóa chính UUID trên URL công khai & chuẩn SEO)
-    await addColumnIfMissing("services", "slug", "VARCHAR(191) NULL UNIQUE");
-    await addColumnIfMissing("concepts", "slug", "VARCHAR(191) NULL UNIQUE");
-    await addColumnIfMissing("photographers", "slug", "VARCHAR(191) NULL UNIQUE");
+    // 4b. Đường dẫn thân thiện (slug) cho 3 thực thể công khai
+    await addColumnIfMissing("goi_dich_vu", "duong_dan", "VARCHAR(191) NULL UNIQUE");
+    await addColumnIfMissing("chu_de_chup", "duong_dan", "VARCHAR(191) NULL UNIQUE");
+    await addColumnIfMissing("nhiep_anh_gia", "duong_dan", "VARCHAR(191) NULL UNIQUE");
 
     const backfillConfigs = [
-      { table: "services", nameCol: "name" },
-      { table: "concepts", nameCol: "name" },
-      { table: "photographers", nameCol: "full_name" },
+      { table: "goi_dich_vu", pkCol: "ma_goi_dich_vu", nameCol: "ten_goi" },
+      { table: "chu_de_chup", pkCol: "ma_chu_de_chup", nameCol: "ten_chu_de" },
+      { table: "nhiep_anh_gia", pkCol: "ma_nhiep_anh_gia", nameCol: "ho_ten" },
     ];
     for (const cfg of backfillConfigs) {
       const [missingRows] = await pool.query(
-        `SELECT id, \`${cfg.nameCol}\` AS label FROM \`${cfg.table}\` WHERE slug IS NULL OR slug = ''`
+        `SELECT \`${cfg.pkCol}\` AS id, \`${cfg.nameCol}\` AS label FROM \`${cfg.table}\` WHERE duong_dan IS NULL OR duong_dan = ''`
       );
       for (const row of missingRows) {
-        const slug = await generateUniqueSlug(pool, cfg.table, row.label, row.id);
-        await pool.query(`UPDATE \`${cfg.table}\` SET slug = ? WHERE id = ?`, [slug, row.id]);
+        const slug = await generateUniqueSlug(pool, cfg.table, row.label, row.id, cfg.pkCol);
+        await pool.query(`UPDATE \`${cfg.table}\` SET duong_dan = ? WHERE \`${cfg.pkCol}\` = ?`, [slug, row.id]);
       }
     }
 
-    // 5. Bảng Đánh giá & Chấm điểm 5 sao xác thực (Verified Review — chỉ cho đơn HOAN_THANH, mỗi đơn 1 lần)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS \`reviews\` (
-        \`id\` VARCHAR(36) NOT NULL PRIMARY KEY,
-        \`booking_id\` VARCHAR(36) NOT NULL UNIQUE,
-        \`user_id\` VARCHAR(36) NOT NULL,
-        \`service_id\` VARCHAR(36) NOT NULL,
-        \`photographer_id\` VARCHAR(36) NOT NULL,
-        \`service_rating\` TINYINT NOT NULL,
-        \`photographer_rating\` TINYINT NOT NULL,
-        \`comment\` TEXT NULL,
-        \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-        INDEX \`idx_reviews_user\` (\`user_id\`),
-        INDEX \`idx_reviews_service\` (\`service_id\`),
-        INDEX \`idx_reviews_photographer\` (\`photographer_id\`)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-
-    // 6. Bảng Thông báo Thời gian thực (Real-time Notifications qua SSE)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS \`notifications\` (
-        \`id\` VARCHAR(36) NOT NULL PRIMARY KEY,
-        \`recipient_role\` ENUM('ADMIN', 'PHOTOGRAPHER', 'CUSTOMER') NOT NULL,
-        \`recipient_user_id\` VARCHAR(36) NULL,
-        \`type\` VARCHAR(60) NOT NULL,
-        \`title\` VARCHAR(200) NOT NULL,
-        \`message\` TEXT NOT NULL,
-        \`link\` VARCHAR(255) NULL,
-        \`is_read\` BOOLEAN NOT NULL DEFAULT FALSE,
-        \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-        INDEX \`idx_notif_role_created\` (\`recipient_role\`, \`created_at\`),
-        INDEX \`idx_notif_user_created\` (\`recipient_user_id\`, \`created_at\`)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-
-    // 7. Bảng Nhật ký Hoạt động (Audit Log truy vết tài chính & vận hành)
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS \`audit_logs\` (
-        \`id\` VARCHAR(36) NOT NULL PRIMARY KEY,
-        \`actor_id\` VARCHAR(36) NULL,
-        \`actor_name\` VARCHAR(150) NOT NULL,
-        \`actor_role\` VARCHAR(30) NOT NULL,
-        \`action\` VARCHAR(80) NOT NULL,
-        \`entity_type\` VARCHAR(50) NOT NULL,
-        \`entity_id\` VARCHAR(36) NOT NULL,
-        \`summary\` TEXT NOT NULL,
-        \`created_at\` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-        INDEX \`idx_audit_created\` (\`created_at\`),
-        INDEX \`idx_audit_entity\` (\`entity_type\`, \`entity_id\`)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-
-    // 8. Nâng cấp phân quyền 3 cấp: thêm vai trò PHOTOGRAPHER & liên kết 1-1 photographers.user_id
-    await pool.query(
-      "ALTER TABLE `users` MODIFY COLUMN `role` ENUM('CUSTOMER', 'PHOTOGRAPHER', 'ADMIN') NOT NULL DEFAULT 'CUSTOMER'"
-    );
-    await pool.query(
-      "ALTER TABLE `notifications` MODIFY COLUMN `recipient_role` ENUM('ADMIN', 'PHOTOGRAPHER', 'CUSTOMER') NOT NULL"
-    );
-    await addColumnIfMissing("photographers", "user_id", "VARCHAR(36) NULL UNIQUE");
-
-    // 9. Chuẩn hóa ENGINE=InnoDB (hỗ trợ Transaction ACID & Khóa dòng FOR UPDATE), độ rộng UUID VARCHAR(36) & toàn vẹn khóa ngoại (Mục 4.1)
-    await pool.query(
-      "ALTER TABLE `users` MODIFY COLUMN `email` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL"
-    );
-    await pool.query(
-      "ALTER TABLE `bookings` MODIFY COLUMN `time_slot` VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL"
-    );
-
+    // 5. Chuẩn hóa ENGINE=InnoDB cho cả 11 bảng tiếng Việt
     const allTables = [
-      "users",
-      "services",
-      "concepts",
-      "photographers",
-      "photographer_leaves",
-      "bookings",
-      "albums",
-      "photos",
-      "reviews",
-      "notifications",
-      "audit_logs",
+      "nguoi_dung",
+      "goi_dich_vu",
+      "chu_de_chup",
+      "nhiep_anh_gia",
+      "lich_nghi_phep",
+      "don_dat_lich",
+      "bo_anh",
+      "anh_trong_bo",
+      "danh_gia",
+      "thong_bao",
+      "nhat_ky_hoat_dong",
     ];
     for (const tbl of allTables) {
       await ensureInnoDBEngine(tbl);
     }
 
-    await pool.query(
-      "ALTER TABLE `photographers` MODIFY COLUMN `user_id` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL"
-    );
-    await pool.query(`
-      ALTER TABLE \`reviews\`
-        MODIFY COLUMN \`id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-        MODIFY COLUMN \`booking_id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-        MODIFY COLUMN \`user_id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-        MODIFY COLUMN \`service_id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-        MODIFY COLUMN \`photographer_id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
-    `);
-    await pool.query(`
-      ALTER TABLE \`notifications\`
-        MODIFY COLUMN \`id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-        MODIFY COLUMN \`recipient_user_id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL
-    `);
-    await pool.query(`
-      ALTER TABLE \`audit_logs\`
-        MODIFY COLUMN \`id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-        MODIFY COLUMN \`actor_id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
-        MODIFY COLUMN \`entity_id\` VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
-    `);
-
-    // Làm sạch tham chiếu mồ côi (nếu có từ lúc bảng còn ở MyISAM) trước khi gắn khóa ngoại
-    await pool.query(`DELETE FROM photos WHERE album_id NOT IN (SELECT id FROM albums)`);
-    await pool.query(`DELETE FROM albums WHERE booking_id NOT IN (SELECT id FROM bookings)`);
-    await pool.query(
-      `UPDATE bookings SET concept_id = NULL WHERE concept_id IS NOT NULL AND concept_id NOT IN (SELECT id FROM concepts)`
-    );
-    await pool.query(
-      `DELETE FROM bookings WHERE user_id NOT IN (SELECT id FROM users) OR service_id NOT IN (SELECT id FROM services) OR photographer_id NOT IN (SELECT id FROM photographers)`
-    );
-    await pool.query(
-      `DELETE FROM photographer_leaves WHERE photographer_id NOT IN (SELECT id FROM photographers)`
-    );
-    await pool.query(
-      `DELETE FROM concepts WHERE service_id NOT IN (SELECT id FROM services)`
-    );
-    await pool.query(
-      `UPDATE photographers SET user_id = NULL WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT id FROM users)`
-    );
-    await pool.query(
-      `DELETE FROM reviews WHERE booking_id NOT IN (SELECT id FROM bookings) OR user_id NOT IN (SELECT id FROM users) OR service_id NOT IN (SELECT id FROM services) OR photographer_id NOT IN (SELECT id FROM photographers)`
-    );
-    await pool.query(
-      `DELETE FROM notifications WHERE recipient_user_id IS NOT NULL AND recipient_user_id NOT IN (SELECT id FROM users)`
-    );
-    await pool.query(
-      `UPDATE audit_logs SET actor_id = NULL WHERE actor_id IS NOT NULL AND actor_id NOT IN (SELECT id FROM users)`
-    );
-
+    // 6. Đảm bảo toàn vẹn khóa ngoại và CHECK constraint
     await addForeignKeyIfMissing(
-      "concepts",
-      "concepts_service_id_fkey",
-      "FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "chu_de_chup",
+      "chu_de_chup_ma_goi_dich_vu_fk",
+      "FOREIGN KEY (`ma_goi_dich_vu`) REFERENCES `goi_dich_vu` (`ma_goi_dich_vu`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "photographers",
-      "photographers_user_id_fkey",
-      "FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE"
+      "nhiep_anh_gia",
+      "nhiep_anh_gia_ma_nguoi_dung_fk",
+      "FOREIGN KEY (`ma_nguoi_dung`) REFERENCES `nguoi_dung` (`ma_nguoi_dung`) ON DELETE SET NULL ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "photographer_leaves",
-      "photographer_leaves_photographer_id_fkey",
-      "FOREIGN KEY (`photographer_id`) REFERENCES `photographers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "lich_nghi_phep",
+      "lich_nghi_phep_ma_nhiep_anh_gia_fk",
+      "FOREIGN KEY (`ma_nhiep_anh_gia`) REFERENCES `nhiep_anh_gia` (`ma_nhiep_anh_gia`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "bookings",
-      "bookings_user_id_fkey",
-      "FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE"
+      "don_dat_lich",
+      "don_dat_lich_ma_nguoi_dung_fk",
+      "FOREIGN KEY (`ma_nguoi_dung`) REFERENCES `nguoi_dung` (`ma_nguoi_dung`) ON DELETE RESTRICT ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "bookings",
-      "bookings_service_id_fkey",
-      "FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE"
+      "don_dat_lich",
+      "don_dat_lich_ma_goi_dich_vu_fk",
+      "FOREIGN KEY (`ma_goi_dich_vu`) REFERENCES `goi_dich_vu` (`ma_goi_dich_vu`) ON DELETE RESTRICT ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "bookings",
-      "bookings_concept_id_fkey",
-      "FOREIGN KEY (`concept_id`) REFERENCES `concepts` (`id`) ON DELETE SET NULL ON UPDATE CASCADE"
+      "don_dat_lich",
+      "don_dat_lich_ma_chu_de_chup_fk",
+      "FOREIGN KEY (`ma_chu_de_chup`) REFERENCES `chu_de_chup` (`ma_chu_de_chup`) ON DELETE SET NULL ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "bookings",
-      "bookings_photographer_id_fkey",
-      "FOREIGN KEY (`photographer_id`) REFERENCES `photographers` (`id`) ON DELETE RESTRICT ON UPDATE CASCADE"
+      "don_dat_lich",
+      "don_dat_lich_ma_nhiep_anh_gia_fk",
+      "FOREIGN KEY (`ma_nhiep_anh_gia`) REFERENCES `nhiep_anh_gia` (`ma_nhiep_anh_gia`) ON DELETE RESTRICT ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "albums",
-      "albums_booking_id_fkey",
-      "FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "bo_anh",
+      "bo_anh_ma_don_dat_lich_fk",
+      "FOREIGN KEY (`ma_don_dat_lich`) REFERENCES `don_dat_lich` (`ma_don_dat_lich`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "photos",
-      "photos_album_id_fkey",
-      "FOREIGN KEY (`album_id`) REFERENCES `albums` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "anh_trong_bo",
+      "anh_trong_bo_ma_bo_anh_fk",
+      "FOREIGN KEY (`ma_bo_anh`) REFERENCES `bo_anh` (`ma_bo_anh`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "reviews",
-      "reviews_booking_id_fkey",
-      "FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "danh_gia",
+      "danh_gia_ma_don_dat_lich_fk",
+      "FOREIGN KEY (`ma_don_dat_lich`) REFERENCES `don_dat_lich` (`ma_don_dat_lich`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "reviews",
-      "reviews_user_id_fkey",
-      "FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "danh_gia",
+      "danh_gia_ma_nguoi_dung_fk",
+      "FOREIGN KEY (`ma_nguoi_dung`) REFERENCES `nguoi_dung` (`ma_nguoi_dung`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "reviews",
-      "reviews_service_id_fkey",
-      "FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "danh_gia",
+      "danh_gia_ma_goi_dich_vu_fk",
+      "FOREIGN KEY (`ma_goi_dich_vu`) REFERENCES `goi_dich_vu` (`ma_goi_dich_vu`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "reviews",
-      "reviews_photographer_id_fkey",
-      "FOREIGN KEY (`photographer_id`) REFERENCES `photographers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "danh_gia",
+      "danh_gia_ma_nhiep_anh_gia_fk",
+      "FOREIGN KEY (`ma_nhiep_anh_gia`) REFERENCES `nhiep_anh_gia` (`ma_nhiep_anh_gia`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "notifications",
-      "notifications_recipient_user_id_fkey",
-      "FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE"
+      "thong_bao",
+      "thong_bao_ma_nguoi_nhan_fk",
+      "FOREIGN KEY (`ma_nguoi_nhan`) REFERENCES `nguoi_dung` (`ma_nguoi_dung`) ON DELETE CASCADE ON UPDATE CASCADE"
     );
     await addForeignKeyIfMissing(
-      "audit_logs",
-      "audit_logs_actor_id_fkey",
-      "FOREIGN KEY (`actor_id`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE"
+      "nhat_ky_hoat_dong",
+      "nhat_ky_hoat_dong_ma_nguoi_thuc_hien_fk",
+      "FOREIGN KEY (`ma_nguoi_thuc_hien`) REFERENCES `nguoi_dung` (`ma_nguoi_dung`) ON DELETE SET NULL ON UPDATE CASCADE"
     );
 
-    await addCheckConstraintIfSupported("reviews", "reviews_service_rating_chk", "`service_rating` BETWEEN 1 AND 5");
+    await addCheckConstraintIfSupported("danh_gia", "danh_gia_diem_dich_vu_chk", "`diem_dich_vu` BETWEEN 1 AND 5");
     await addCheckConstraintIfSupported(
-      "reviews",
-      "reviews_photographer_rating_chk",
-      "`photographer_rating` BETWEEN 1 AND 5"
+      "danh_gia",
+      "danh_gia_diem_nhiep_anh_gia_chk",
+      "`diem_nhiep_anh_gia` BETWEEN 1 AND 5"
     );
   } catch (err) {
     console.warn("[DB Migrate Notice] Bỏ qua nâng cấp schema (MySQL có thể chưa bật):", err?.code || err?.message);

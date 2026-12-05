@@ -7,8 +7,8 @@ export function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center">
-        <div className="text-sm text-[#4F564D] animate-pulse">Đang tải phiên đăng nhập...</div>
+      <div className="min-h-dvh bg-studio-bg flex items-center justify-center">
+        <div className="text-sm text-studio-muted animate-pulse">Đang tải phiên đăng nhập...</div>
       </div>
     );
   }
@@ -26,8 +26,8 @@ export function CustomerRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center">
-        <div className="text-sm text-[#4F564D] animate-pulse">Đang tải phiên đăng nhập...</div>
+      <div className="min-h-dvh bg-studio-bg flex items-center justify-center">
+        <div className="text-sm text-studio-muted animate-pulse">Đang tải phiên đăng nhập...</div>
       </div>
     );
   }
@@ -53,8 +53,8 @@ export function AdminRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center">
-        <div className="text-sm text-[#4F564D] animate-pulse">Đang kiểm tra quyền quản trị...</div>
+      <div className="min-h-dvh bg-studio-bg flex items-center justify-center">
+        <div className="text-sm text-studio-muted animate-pulse">Đang kiểm tra quyền quản trị...</div>
       </div>
     );
   }
@@ -76,8 +76,8 @@ export function PhotographerRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center">
-        <div className="text-sm text-[#4F564D] animate-pulse">Đang kiểm tra quyền Nhiếp ảnh gia...</div>
+      <div className="min-h-dvh bg-studio-bg flex items-center justify-center">
+        <div className="text-sm text-studio-muted animate-pulse">Đang kiểm tra quyền Nhiếp ảnh gia...</div>
       </div>
     );
   }

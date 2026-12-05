@@ -36,7 +36,7 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div>
+    <div className="bg-studio-bg text-studio-text">
       <HeroSection />
       <CommitmentBar />
       <ServicesSection services={services} loading={loading} />

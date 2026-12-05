@@ -1,46 +1,43 @@
 /**
  * @file backend/src/controllers/photographer.controller.js
- * @description RESTful API quản lý Nhiếp ảnh gia & Lịch nghỉ phép (Public + Admin).
+ * @description RESTful API quản lý Nhiếp ảnh gia & Lịch nghỉ phép (bảng nhiep_anh_gia, lich_nghi_phep).
  */
 
 import bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
 import { pool, withTransaction, withScheduleLock } from "../config/db.js";
 import { deleteUploadedFile } from "../utils/fileStorage.js";
-import { autoCancelExpiredBookings } from "../utils/scheduling.js";
+import { autoCancelExpiredBookings, ACTIVE_BOOKING_CONDITION } from "../utils/scheduling.js";
 import { recordAuditLog } from "../utils/realtime.js";
 import { generateUniqueSlug } from "../utils/slug.js";
 
-/**
- * GET /api/photographers
- */
 export async function getPhotographers(req, res) {
   try {
     const [rows] = await pool.query(
       `SELECT p.*,
         u.email AS account_email,
-        (SELECT COUNT(*) FROM bookings b WHERE b.photographer_id = p.id) AS bookings_count,
-        (SELECT COUNT(*) FROM reviews r WHERE r.photographer_id = p.id) AS review_count,
-        (SELECT ROUND(AVG(r.photographer_rating), 1) FROM reviews r WHERE r.photographer_id = p.id) AS avg_rating
-       FROM photographers p
-       LEFT JOIN users u ON u.id = p.user_id
-       ORDER BY p.experience_years DESC, p.full_name ASC`
+        (SELECT COUNT(*) FROM don_dat_lich b WHERE b.ma_nhiep_anh_gia = p.ma_nhiep_anh_gia) AS bookings_count,
+        (SELECT COUNT(*) FROM danh_gia r WHERE r.ma_nhiep_anh_gia = p.ma_nhiep_anh_gia) AS review_count,
+        (SELECT ROUND(AVG(r.diem_nhiep_anh_gia), 1) FROM danh_gia r WHERE r.ma_nhiep_anh_gia = p.ma_nhiep_anh_gia) AS avg_rating
+       FROM nhiep_anh_gia p
+       LEFT JOIN nguoi_dung u ON u.ma_nguoi_dung = p.ma_nguoi_dung
+       ORDER BY p.so_nam_kinh_nghiem DESC, p.ho_ten ASC`
     );
 
     const data = rows.map((p) => ({
-      id: p.id,
-      slug: p.slug || p.id,
-      fullName: p.full_name,
-      specialty: p.specialty,
-      experienceYears: Number(p.experience_years),
-      avatarUrl: p.avatar_url,
-      bio: p.bio,
-      userId: p.user_id || null,
+      id: p.ma_nhiep_anh_gia,
+      slug: p.duong_dan || p.ma_nhiep_anh_gia,
+      fullName: p.ho_ten,
+      specialty: p.so_truong,
+      experienceYears: Number(p.so_nam_kinh_nghiem),
+      avatarUrl: p.anh_dai_dien,
+      bio: p.gioi_thieu,
+      userId: p.ma_nguoi_dung || null,
       accountEmail: p.account_email || null,
       bookingsCount: Number(p.bookings_count),
       reviewCount: Number(p.review_count || 0),
       avgRating: p.avg_rating ? Number(p.avg_rating) : 0,
-      createdAt: p.created_at,
+      createdAt: p.ngay_tao,
     }));
 
     return res.json({ success: true, data });
@@ -50,44 +47,45 @@ export async function getPhotographers(req, res) {
   }
 }
 
-/**
- * GET /api/photographers/leaves?date=YYYY-MM-DD&photographerId=...
- */
 export async function getPhotographerLeaves(req, res) {
   try {
     const { date, photographerId } = req.query;
     let sql = `
-      SELECT pl.id, pl.photographer_id, pl.date, pl.reason, p.full_name AS photographer_name
-      FROM photographer_leaves pl
-      INNER JOIN photographers p ON p.id = pl.photographer_id
+      SELECT pl.ma_lich_nghi_phep, pl.ma_nhiep_anh_gia, pl.ngay_nghi, pl.ly_do, p.ho_ten AS photographer_name
+      FROM lich_nghi_phep pl
+      INNER JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = pl.ma_nhiep_anh_gia
       WHERE 1=1
     `;
     const params = [];
 
     if (date) {
-      sql += `AND pl.date = ?`;
+      sql += ` AND pl.ngay_nghi = ?`;
       params.push(date);
     }
     if (photographerId) {
-      sql += `AND pl.photographer_id = ?`;
+      sql += ` AND pl.ma_nhiep_anh_gia = ?`;
       params.push(photographerId);
     }
 
-    sql += `ORDER BY pl.date ASC`;
+    sql += ` ORDER BY pl.ngay_nghi ASC`;
 
     const [rows] = await pool.query(sql, params);
+    const isStaff = ["ADMIN", "PHOTOGRAPHER"].includes(req.user?.role);
     const data = rows.map((l) => ({
-      id: l.id,
-      photographerId: l.photographer_id,
+      id: l.ma_lich_nghi_phep,
+      photographerId: l.ma_nhiep_anh_gia,
       photographerName: l.photographer_name,
-      date: typeof l.date === "string" ? l.date.slice(0, 10) : new Date(l.date).toISOString().split("T")[0],
-      reason: l.reason,
+      date:
+        typeof l.ngay_nghi === "string"
+          ? l.ngay_nghi.slice(0, 10)
+          : new Date(l.ngay_nghi).toISOString().split("T")[0],
+      reason: isStaff ? l.ly_do : null,
     }));
 
     return res.json({
       success: true,
       data,
-      photographerIds: data.map((l) =>l.photographerId),
+      photographerIds: data.map((l) => l.photographerId),
     });
   } catch (error) {
     console.error("Lỗi getPhotographerLeaves:", error);
@@ -95,9 +93,6 @@ export async function getPhotographerLeaves(req, res) {
   }
 }
 
-/**
- * POST /api/admin/photographers
- */
 export async function createPhotographer(req, res) {
   try {
     const { fullName, specialty, experienceYears, avatarUrl, bio } = req.body;
@@ -110,9 +105,9 @@ export async function createPhotographer(req, res) {
 
     const id = uuidv4();
     const cleanName = String(fullName).trim();
-    const slug = await generateUniqueSlug(pool, "photographers", cleanName);
+    const slug = await generateUniqueSlug(pool, "nhiep_anh_gia", cleanName);
     await pool.query(
-      `INSERT INTO photographers (id, slug, full_name, specialty, experience_years, avatar_url, bio) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO nhiep_anh_gia (ma_nhiep_anh_gia, duong_dan, ho_ten, so_truong, so_nam_kinh_nghiem, anh_dai_dien, gioi_thieu) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         slug,
@@ -135,18 +130,15 @@ export async function createPhotographer(req, res) {
   }
 }
 
-/**
- * PUT /api/admin/photographers/:id
- */
 export async function updatePhotographer(req, res) {
   try {
     const { id } = req.params;
     const { fullName, specialty, experienceYears, avatarUrl, bio } = req.body;
 
     const cleanName = String(fullName || "").trim();
-    const slug = await generateUniqueSlug(pool, "photographers", cleanName, id);
+    const slug = await generateUniqueSlug(pool, "nhiep_anh_gia", cleanName, id);
     await pool.query(
-      `UPDATE photographers SET slug = ?, full_name = ?, specialty = ?, experience_years = ?, avatar_url = ?, bio = ? WHERE id = ?`,
+      `UPDATE nhiep_anh_gia SET duong_dan = ?, ho_ten = ?, so_truong = ?, so_nam_kinh_nghiem = ?, anh_dai_dien = ?, gioi_thieu = ? WHERE ma_nhiep_anh_gia = ?`,
       [
         slug,
         cleanName,
@@ -160,7 +152,7 @@ export async function updatePhotographer(req, res) {
 
     return res.json({
       success: true,
-      message: `Cập nhật thông tin thợ ảnh "${String(fullName || "").trim()}"thành công!`,
+      message: `Cập nhật thông tin thợ ảnh "${cleanName}" thành công!`,
     });
   } catch (error) {
     console.error("Lỗi updatePhotographer:", error);
@@ -168,27 +160,27 @@ export async function updatePhotographer(req, res) {
   }
 }
 
-/**
- * DELETE /api/admin/photographers/:id
- */
 export async function deletePhotographer(req, res) {
   try {
     const { id } = req.params;
-    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM bookings WHERE photographer_id = ?`, [id]);
+    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM don_dat_lich WHERE ma_nhiep_anh_gia = ?`, [id]);
     const bookingsCount = Number(countRows[0]?.cnt || 0);
 
-    if (bookingsCount >0) {
+    if (bookingsCount > 0) {
       return res.status(400).json({
         success: false,
         error: `Không thể xóa: Thợ ảnh này đang phụ trách ${bookingsCount} đơn đặt lịch trong hệ thống.`,
       });
     }
 
-    const [existing] = await pool.query(`SELECT avatar_url FROM photographers WHERE id = ? LIMIT 1`, [id]);
-    await pool.query(`DELETE FROM photographers WHERE id = ?`, [id]);
+    const [existing] = await pool.query(
+      `SELECT anh_dai_dien FROM nhiep_anh_gia WHERE ma_nhiep_anh_gia = ? LIMIT 1`,
+      [id]
+    );
+    await pool.query(`DELETE FROM nhiep_anh_gia WHERE ma_nhiep_anh_gia = ?`, [id]);
 
-    if (existing[0]?.avatar_url) {
-      await deleteUploadedFile(existing[0].avatar_url);
+    if (existing[0]?.anh_dai_dien) {
+      await deleteUploadedFile(existing[0].anh_dai_dien);
     }
 
     return res.json({ success: true, message: "Đã xóa thợ ảnh thành công." });
@@ -198,9 +190,6 @@ export async function deletePhotographer(req, res) {
   }
 }
 
-/**
- * POST /api/admin/photographers/leaves
- */
 export async function addPhotographerLeave(req, res) {
   try {
     await autoCancelExpiredBookings();
@@ -212,7 +201,7 @@ export async function addPhotographerLeave(req, res) {
     const id = uuidv4();
     await withScheduleLock(date, async (conn) => {
       const [busyRows] = await conn.query(
-        `SELECT COUNT(*) AS cnt FROM bookings WHERE photographer_id = ? AND booking_date = ? AND status <> 'DA_HUY' FOR UPDATE`,
+        `SELECT COUNT(*) AS cnt FROM don_dat_lich b WHERE b.ma_nhiep_anh_gia = ? AND b.ngay_chup = ? AND ${ACTIVE_BOOKING_CONDITION} FOR UPDATE`,
         [photographerId, date]
       );
       const busyCount = Number(busyRows[0]?.cnt || 0);
@@ -225,15 +214,17 @@ export async function addPhotographerLeave(req, res) {
       }
 
       await conn.query(
-        `INSERT INTO photographer_leaves (id, photographer_id, date, reason) VALUES (?, ?, ?, ?)`,
+        `INSERT INTO lich_nghi_phep (ma_lich_nghi_phep, ma_nhiep_anh_gia, ngay_nghi, ly_do) VALUES (?, ?, ?, ?)`,
         [id, photographerId, date, reason ? String(reason).trim() : "Nghỉ phép cá nhân"]
       );
     });
 
-    const [pRows] = await pool.query(`SELECT full_name FROM photographers WHERE id = ? LIMIT 1`, [photographerId]);
+    const [pRows] = await pool.query(`SELECT ho_ten FROM nhiep_anh_gia WHERE ma_nhiep_anh_gia = ? LIMIT 1`, [
+      photographerId,
+    ]);
     return res.status(201).json({
       success: true,
-      message: `Đã đăng ký ngày nghỉ phép (${date}) cho thợ ảnh "${pRows[0]?.full_name || ""}" thành công!`,
+      message: `Đã đăng ký ngày nghỉ phép (${date}) cho thợ ảnh "${pRows[0]?.ho_ten || ""}" thành công!`,
       data: { id },
     });
   } catch (error) {
@@ -251,13 +242,10 @@ export async function addPhotographerLeave(req, res) {
   }
 }
 
-/**
- * DELETE /api/admin/photographers/leaves/:leaveId
- */
 export async function deletePhotographerLeave(req, res) {
   try {
     const { leaveId } = req.params;
-    await pool.query(`DELETE FROM photographer_leaves WHERE id = ?`, [leaveId]);
+    await pool.query(`DELETE FROM lich_nghi_phep WHERE ma_lich_nghi_phep = ?`, [leaveId]);
     return res.json({ success: true, message: "Đã hủy ngày nghỉ phép thành công." });
   } catch (error) {
     console.error("Lỗi deletePhotographerLeave:", error);
@@ -265,10 +253,6 @@ export async function deletePhotographerLeave(req, res) {
   }
 }
 
-/**
- * POST /api/admin/photographers/:id/account
- * Admin cấp tài khoản đăng nhập (Email + Mật khẩu) hoặc đặt lại mật khẩu cho hồ sơ Nhiếp ảnh gia.
- */
 export async function provisionPhotographerAccount(req, res) {
   try {
     const { id: photographerId } = req.params;
@@ -284,7 +268,10 @@ export async function provisionPhotographerAccount(req, res) {
       return res.status(400).json({ success: false, error: "Mật khẩu phải có ít nhất 6 ký tự." });
     }
 
-    const [pRows] = await pool.query(`SELECT id, full_name, user_id, avatar_url FROM photographers WHERE id = ? LIMIT 1`, [photographerId]);
+    const [pRows] = await pool.query(
+      `SELECT ma_nhiep_anh_gia, ho_ten, ma_nguoi_dung, anh_dai_dien FROM nhiep_anh_gia WHERE ma_nhiep_anh_gia = ? LIMIT 1`,
+      [photographerId]
+    );
     const photographer = pRows[0];
     if (!photographer) {
       return res.status(404).json({ success: false, error: "Không tìm thấy hồ sơ nhiếp ảnh gia." });
@@ -293,23 +280,25 @@ export async function provisionPhotographerAccount(req, res) {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(cleanPassword, salt);
 
-    let linkedUserId = photographer.user_id;
+    let linkedUserId = photographer.ma_nguoi_dung;
 
     await withTransaction(async (conn) => {
       if (linkedUserId) {
-        // Kiểm tra email mới có bị trùng user khác không
-        const [dup] = await conn.query(`SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1`, [cleanEmail, linkedUserId]);
+        const [dup] = await conn.query(
+          `SELECT ma_nguoi_dung FROM nguoi_dung WHERE email = ? AND ma_nguoi_dung <> ? LIMIT 1`,
+          [cleanEmail, linkedUserId]
+        );
         if (dup.length > 0) {
           const err = new Error("Email này đã được sử dụng bởi tài khoản khác.");
           err.statusCode = 409;
           throw err;
         }
         await conn.query(
-          `UPDATE users SET email = ?, password_hash = ?, role = 'PHOTOGRAPHER', full_name = ? WHERE id = ?`,
-          [cleanEmail, passwordHash, photographer.full_name, linkedUserId]
+          `UPDATE nguoi_dung SET email = ?, mat_khau_ma_hoa = ?, vai_tro = 'PHOTOGRAPHER', ho_ten = ? WHERE ma_nguoi_dung = ?`,
+          [cleanEmail, passwordHash, photographer.ho_ten, linkedUserId]
         );
       } else {
-        const [dup] = await conn.query(`SELECT id FROM users WHERE email = ? LIMIT 1`, [cleanEmail]);
+        const [dup] = await conn.query(`SELECT ma_nguoi_dung FROM nguoi_dung WHERE email = ? LIMIT 1`, [cleanEmail]);
         if (dup.length > 0) {
           const err = new Error("Email này đã tồn tại trong hệ thống. Vui lòng chọn email riêng cho thợ ảnh.");
           err.statusCode = 409;
@@ -317,11 +306,14 @@ export async function provisionPhotographerAccount(req, res) {
         }
         linkedUserId = uuidv4();
         await conn.query(
-          `INSERT INTO users (id, email, password_hash, full_name, role, auth_provider, avatar_url)
+          `INSERT INTO nguoi_dung (ma_nguoi_dung, email, mat_khau_ma_hoa, ho_ten, vai_tro, nguon_dang_nhap, anh_dai_dien)
            VALUES (?, ?, ?, ?, 'PHOTOGRAPHER', 'LOCAL', ?)`,
-          [linkedUserId, cleanEmail, passwordHash, photographer.full_name, photographer.avatar_url || null]
+          [linkedUserId, cleanEmail, passwordHash, photographer.ho_ten, photographer.anh_dai_dien || null]
         );
-        await conn.query(`UPDATE photographers SET user_id = ? WHERE id = ?`, [linkedUserId, photographerId]);
+        await conn.query(`UPDATE nhiep_anh_gia SET ma_nguoi_dung = ? WHERE ma_nhiep_anh_gia = ?`, [
+          linkedUserId,
+          photographerId,
+        ]);
       }
     });
 
@@ -330,12 +322,12 @@ export async function provisionPhotographerAccount(req, res) {
       action: "PROVISION_PHOTOGRAPHER_ACCOUNT",
       entityType: "PHOTOGRAPHER",
       entityId: photographerId,
-      summary: `Admin cấp/cập nhật tài khoản đăng nhập (${cleanEmail}) cho nhiếp ảnh gia ${photographer.full_name}.`,
+      summary: `Admin cấp/cập nhật tài khoản đăng nhập (${cleanEmail}) cho nhiếp ảnh gia ${photographer.ho_ten}.`,
     });
 
     return res.status(200).json({
       success: true,
-      message: `Đã cấp tài khoản đăng nhập (${cleanEmail}) cho nhiếp ảnh gia ${photographer.full_name}!`,
+      message: `Đã cấp tài khoản đăng nhập (${cleanEmail}) cho nhiếp ảnh gia ${photographer.ho_ten}!`,
       data: { userId: linkedUserId, email: cleanEmail },
     });
   } catch (error) {

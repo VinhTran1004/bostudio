@@ -39,12 +39,18 @@ if (!IS_VERCEL) {
 // Thiết lập HTTP Security Headers
 app.use(securityHeaders);
 
-// CORS cho phép React Frontend gọi API
-const allowedOrigins = [
-  process.env.BASE_URL || "http://localhost:5173",
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-].filter(Boolean);
+// CORS cho phép React Frontend gọi API (chỉ mở localhost khi không chạy production — MED-04)
+const isProd = process.env.NODE_ENV === "production";
+const configuredOrigins = String(process.env.CORS_ORIGINS || process.env.BASE_URL || "")
+  .split(",")
+  .map((o) => o.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+const allowedOrigins = Array.from(
+  new Set([
+    ...configuredOrigins,
+    ...(!isProd ? ["http://localhost:5173", "http://127.0.0.1:5173"] : []),
+  ])
+);
 
 app.use(
   cors({
@@ -86,6 +92,9 @@ app.use((err, req, res, next) => {
   console.error("Unhandled Express Error:", err);
   if (err?.code === "LIMIT_FILE_SIZE") {
     return res.status(400).json({ success: false, error: "Kích thước tệp vượt quá giới hạn 15MB." });
+  }
+  if (err?.name === "MulterError") {
+    return res.status(400).json({ success: false, error: `Lỗi tải tệp lên: ${err.message || "Tệp không hợp lệ."}` });
   }
   if (err?.type === "entity.too.large") {
     return res.status(413).json({ success: false, error: "Dữ liệu gửi lên vượt quá giới hạn cho phép." });

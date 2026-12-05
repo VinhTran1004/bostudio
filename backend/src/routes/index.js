@@ -10,6 +10,7 @@ import { webhookRateLimiter } from "../middlewares/security.middleware.js";
 import { uploadMiddleware } from "../middlewares/upload.middleware.js";
 import { uploadImages } from "../controllers/upload.controller.js";
 import { handlePaymentWebhook } from "../controllers/webhook.controller.js";
+import { createVnpayUrl, handleVnpayReturn, handleVnpayIpn } from "../controllers/vnpay.controller.js";
 import { createReview } from "../controllers/review.controller.js";
 import {
   issueNotificationStreamToken,
@@ -66,7 +67,12 @@ router.post(
   uploadImages
 );
 
-// Payment Webhook (Sandbox & SePay/Casso)
+// Cổng thanh toán VNPay v2.1.0 (Tạo URL thanh toán, Return URL xác thực chữ ký, IPN Server-to-Server)
+router.post("/payments/vnpay/create-url", verifyToken, createVnpayUrl);
+router.get("/payments/vnpay/return", handleVnpayReturn);
+router.get("/payments/vnpay/ipn", handleVnpayIpn);
+
+// Payment Webhook dự phòng
 router.post("/webhooks/payment", webhookRateLimiter, handlePaymentWebhook);
 
 export default router;

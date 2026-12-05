@@ -1,7 +1,7 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import axiosClient from "../../api/axiosClient";
 import { formatVND } from "../../utils/format";
-import { Plus, Pencil, Trash2, Upload, X, Loader2, MapPin } from "lucide-react";
+import { Plus, Pencil, Trash2, Upload, X, Loader2, MapPin, Eye, ExternalLink, Search, RotateCcw } from "lucide-react";
 
 const LOCATION_OPTIONS = [
   "Tại Bơ Studio",
@@ -13,6 +13,10 @@ export default function AdminConceptsPage() {
   const [concepts, setConcepts] = useState([]);
   const [services, setServices] = useState([]);
   const [selectedServiceFilter, setSelectedServiceFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [locationFilter, setLocationFilter] = useState("ALL");
+  const [extraPriceFilter, setExtraPriceFilter] = useState("ALL");
+  const [viewing, setViewing] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [serviceId, setServiceId] = useState("");
@@ -36,6 +40,15 @@ export default function AdminConceptsPage() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    if (!viewing) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setViewing(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewing]);
 
   const openCreate = () => {
     setEditing(null);
@@ -99,8 +112,33 @@ export default function AdminConceptsPage() {
     }
   };
 
-  const filtered =
-    selectedServiceFilter === "ALL" ? concepts : concepts.filter((c) =>c.serviceId === selectedServiceFilter);
+  const hasActiveFilter =
+    selectedServiceFilter !== "ALL" ||
+    searchQuery.trim() !== "" ||
+    locationFilter !== "ALL" ||
+    extraPriceFilter !== "ALL";
+
+  const resetFilters = () => {
+    setSelectedServiceFilter("ALL");
+    setSearchQuery("");
+    setLocationFilter("ALL");
+    setExtraPriceFilter("ALL");
+  };
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return concepts.filter((c) => {
+      if (selectedServiceFilter !== "ALL" && c.serviceId !== selectedServiceFilter) return false;
+      if (locationFilter !== "ALL" && (c.location || "") !== locationFilter) return false;
+      if (extraPriceFilter === "FREE" && Number(c.extraPrice || 0) > 0) return false;
+      if (extraPriceFilter === "PAID" && Number(c.extraPrice || 0) <= 0) return false;
+      if (q) {
+        const hay = `${c.name || ""} ${c.description || ""} ${c.location || ""} ${c.serviceName || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [concepts, selectedServiceFilter, locationFilter, extraPriceFilter, searchQuery]);
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -116,13 +154,63 @@ export default function AdminConceptsPage() {
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl p-4 border border-[#DDD8CC]">
-        <select value={selectedServiceFilter} onChange={(e) =>setSelectedServiceFilter(e.target.value)} className="px-4 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5]">
-          <option value="ALL">Tất cả các gói dịch vụ ({concepts.length})</option>
+      <div className="bg-white rounded-2xl p-4 border border-[#DDD8CC] flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[#8C9488] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Tìm theo tên concept, mô tả, gói chụp..."
+            aria-label="Tìm kiếm concept"
+            className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5] text-[#1E231D] focus:outline-none focus:border-[#3E5C3B]"
+          />
+        </div>
+        <select
+          value={selectedServiceFilter}
+          onChange={(e) => setSelectedServiceFilter(e.target.value)}
+          aria-label="Lọc theo gói dịch vụ cha"
+          className="px-3.5 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5] text-[#1E231D]"
+        >
+          <option value="ALL">Tất cả gói dịch vụ ({concepts.length})</option>
           {services.map((s) => (
             <option key={s.id} value={s.id}>{s.name}</option>
           ))}
         </select>
+        <select
+          value={locationFilter}
+          onChange={(e) => setLocationFilter(e.target.value)}
+          aria-label="Lọc theo địa điểm chụp"
+          className="px-3.5 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5] text-[#1E231D]"
+        >
+          <option value="ALL">Tất cả địa điểm</option>
+          {LOCATION_OPTIONS.map((loc) => (
+            <option key={loc} value={loc}>{loc}</option>
+          ))}
+        </select>
+        <select
+          value={extraPriceFilter}
+          onChange={(e) => setExtraPriceFilter(e.target.value)}
+          aria-label="Lọc theo phụ thu"
+          className="px-3.5 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5] text-[#1E231D]"
+        >
+          <option value="ALL">Tất cả phụ thu</option>
+          <option value="FREE">Miễn phí phụ thu</option>
+          <option value="PAID">Có phụ thu</option>
+        </select>
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DDD8CC] text-xs font-semibold text-[#4F564D] hover:bg-[#FAF9F5] cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Xóa lọc
+          </button>
+        )}
+        <span className="text-xs text-[#4F564D] ml-auto">
+          Hiển thị <strong className="text-[#1E231D]">{filtered.length}</strong> / {concepts.length} concept
+        </span>
       </div>
 
       <div className="bg-white rounded-3xl border border-[#DDD8CC] shadow-sm overflow-hidden">
@@ -139,7 +227,14 @@ export default function AdminConceptsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#DDD8CC]/60">
-              {filtered.map((c) => (
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 px-6 text-center text-sm text-[#4F564D]">
+                    Không tìm thấy concept nào phù hợp với bộ lọc hiện tại.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((c) => (
                 <tr key={c.id} className="hover:bg-[#FAF9F5]">
                   <td className="py-4 px-6">
                     <img src={c.imageUrl} alt={c.name} className="w-14 h-18 rounded-xl object-cover border flex-shrink-0" />
@@ -164,16 +259,130 @@ export default function AdminConceptsPage() {
                   </td>
                   <td className="py-4 px-6 text-right whitespace-nowrap">
                     <div className="inline-flex gap-2">
-                      <button onClick={() =>openEdit(c)} className="p-2 rounded-xl border border-[#DDD8CC] cursor-pointer"><Pencil className="w-4 h-4" /></button>
-                      <button onClick={() =>handleDelete(c)} className="p-2 rounded-xl border border-red-200 text-red-500 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                      <button
+                        onClick={() => setViewing(c)}
+                        title="Xem chi tiết"
+                        aria-label={`Xem chi tiết concept ${c.name}`}
+                        className="p-2 rounded-xl border border-[#DDD8CC] text-[#3E5C3B] hover:border-[#8B9E7B] hover:bg-[#8B9E7B]/10 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => openEdit(c)}
+                        title="Chỉnh sửa"
+                        aria-label={`Chỉnh sửa concept ${c.name}`}
+                        className="p-2 rounded-xl border border-[#DDD8CC] hover:border-[#8B9E7B] cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(c)}
+                        title="Xóa"
+                        aria-label={`Xóa concept ${c.name}`}
+                        className="p-2 rounded-xl border border-red-200 text-red-500 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {viewing && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="concept-detail-modal-title"
+          onClick={() => setViewing(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl border border-[#DDD8CC]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative h-64 bg-[#FAF9F5] border-b border-[#DDD8CC]">
+              {viewing.imageUrl ? (
+                <img src={viewing.imageUrl} alt={viewing.name} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-[#8B9E7B] text-sm">
+                  Chưa có ảnh mẫu
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                aria-label="Đóng hộp thoại chi tiết"
+                className="absolute top-3.5 right-3.5 p-2 rounded-full bg-white/90 text-[#1E231D] hover:bg-white shadow cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <span className="absolute bottom-3.5 left-4 px-3 py-1 rounded-full bg-white/95 text-[#E07A5F] text-sm font-bold shadow-sm">
+                {viewing.extraPrice > 0 ? `Phụ thu +${formatVND(viewing.extraPrice)}` : "Miễn phí phụ thu"}
+              </span>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B9E7B]">Chi Tiết Concept Chụp</p>
+                <h3 id="concept-detail-modal-title" className="font-serif text-2xl font-bold text-[#1E231D] mt-0.5">
+                  {viewing.name}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
+                  <span className="px-3 py-1 rounded-full font-semibold bg-[#8B9E7B]/15 text-[#3E5C3B] border border-[#8B9E7B]/30">
+                    {viewing.serviceName}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#DDD8CC] text-[#4F564D]">
+                    <MapPin className="w-3.5 h-3.5 text-[#8B9E7B]" />
+                    {viewing.location}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC] text-sm text-[#4F564D] leading-relaxed whitespace-pre-line max-h-44 overflow-y-auto">
+                {viewing.description || "Chưa có mô tả chi tiết cho concept này."}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DDD8CC]">
+                <a
+                  href={`/dich-vu/${viewing.serviceSlug || viewing.serviceId}/concept/${viewing.slug || viewing.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold text-[#3E5C3B] bg-[#8B9E7B]/15 hover:bg-[#8B9E7B]/25 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Xem trên trang khách
+                </a>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = viewing;
+                      setViewing(null);
+                      openEdit(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#DDD8CC] text-xs font-semibold text-[#1E231D] hover:bg-[#FAF9F5] cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Chỉnh sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewing(null)}
+                    className="px-4 py-2 rounded-full bg-[#3E5C3B] hover:bg-[#2F462D] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">

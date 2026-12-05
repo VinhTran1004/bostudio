@@ -1,10 +1,14 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import axiosClient from "../../api/axiosClient";
 import { formatVND } from "../../utils/format";
-import { Plus, Pencil, Trash2, Upload, X, Loader2, Camera, Clock } from "lucide-react";
+import { Plus, Pencil, Trash2, Upload, X, Loader2, Camera, Clock, Eye, ExternalLink, Search, RotateCcw } from "lucide-react";
 
 export default function AdminServicesPage() {
   const [services, setServices] = useState([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [priceFilter, setPriceFilter] = useState("ALL");
+  const [sortBy, setSortBy] = useState("DEFAULT");
+  const [viewing, setViewing] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
@@ -25,6 +29,15 @@ export default function AdminServicesPage() {
   useEffect(() => {
     fetchServices();
   }, [fetchServices]);
+
+  useEffect(() => {
+    if (!viewing) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setViewing(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewing]);
 
   const openCreate = () => {
     setEditing(null);
@@ -100,6 +113,34 @@ export default function AdminServicesPage() {
     }
   };
 
+  const hasActiveFilter = searchQuery.trim() !== "" || priceFilter !== "ALL" || sortBy !== "DEFAULT";
+
+  const resetFilters = () => {
+    setSearchQuery("");
+    setPriceFilter("ALL");
+    setSortBy("DEFAULT");
+  };
+
+  const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = services.filter((s) => {
+      if (q) {
+        const hay = `${s.name || ""} ${s.duration || ""} ${s.description || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      const price = Number(s.basePrice || 0);
+      if (priceFilter === "UNDER_1_5M" && price >= 1500000) return false;
+      if (priceFilter === "1_5M_TO_3M" && (price < 1500000 || price > 3000000)) return false;
+      if (priceFilter === "OVER_3M" && price <= 3000000) return false;
+      return true;
+    });
+
+    if (sortBy === "PRICE_ASC") return [...list].sort((a, b) => Number(a.basePrice || 0) - Number(b.basePrice || 0));
+    if (sortBy === "PRICE_DESC") return [...list].sort((a, b) => Number(b.basePrice || 0) - Number(a.basePrice || 0));
+    if (sortBy === "NAME_ASC") return [...list].sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
+    return list;
+  }, [services, searchQuery, priceFilter, sortBy]);
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
@@ -114,6 +155,55 @@ export default function AdminServicesPage() {
         </button>
       </div>
 
+      <div className="bg-white rounded-2xl p-4 border border-[#DDD8CC] flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-[#8C9488] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Tìm theo tên gói, thời lượng, mô tả..."
+            aria-label="Tìm kiếm gói dịch vụ"
+            className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5] text-[#1E231D] focus:outline-none focus:border-[#3E5C3B]"
+          />
+        </div>
+        <select
+          value={priceFilter}
+          onChange={(e) => setPriceFilter(e.target.value)}
+          aria-label="Lọc theo khoảng giá"
+          className="px-3.5 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5] text-[#1E231D]"
+        >
+          <option value="ALL">Tất cả mức giá</option>
+          <option value="UNDER_1_5M">Dưới 1.500.000 VNĐ</option>
+          <option value="1_5M_TO_3M">1.500.000 – 3.000.000 VNĐ</option>
+          <option value="OVER_3M">Trên 3.000.000 VNĐ</option>
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value)}
+          aria-label="Sắp xếp dịch vụ"
+          className="px-3.5 py-2 rounded-xl border border-[#DDD8CC] text-xs bg-[#FAF9F5] text-[#1E231D]"
+        >
+          <option value="DEFAULT">Sắp xếp: Mặc định</option>
+          <option value="PRICE_ASC">Giá: Thấp đến cao</option>
+          <option value="PRICE_DESC">Giá: Cao đến thấp</option>
+          <option value="NAME_ASC">Tên: A → Z</option>
+        </select>
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DDD8CC] text-xs font-semibold text-[#4F564D] hover:bg-[#FAF9F5] cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Xóa lọc
+          </button>
+        )}
+        <span className="text-xs text-[#4F564D] ml-auto">
+          Hiển thị <strong className="text-[#1E231D]">{filteredServices.length}</strong> / {services.length} dịch vụ
+        </span>
+      </div>
+
       <div className="bg-white rounded-3xl border border-[#DDD8CC] shadow-sm overflow-hidden">
         <table className="w-full text-left text-sm">
           <thead className="bg-[#FAF9F5] border-b border-[#DDD8CC] text-xs uppercase text-[#8C9488]">
@@ -126,7 +216,14 @@ export default function AdminServicesPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#DDD8CC]/60">
-            {services.map((s) => (
+            {filteredServices.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="py-12 px-6 text-center text-sm text-[#4F564D]">
+                  Không tìm thấy gói dịch vụ nào phù hợp với bộ lọc hiện tại.
+                </td>
+              </tr>
+            ) : (
+              filteredServices.map((s) => (
               <tr key={s.id} className="hover:bg-[#FAF9F5]">
                 <td className="py-4 px-6">
                   {s.imageUrl ? (
@@ -151,15 +248,146 @@ export default function AdminServicesPage() {
                 <td className="py-4 px-6 font-bold text-[#E07A5F]">{formatVND(s.basePrice)}</td>
                 <td className="py-4 px-6 text-right">
                   <div className="inline-flex gap-2">
-                    <button onClick={() =>openEdit(s)} className="p-2 rounded-xl border border-[#DDD8CC] hover:border-[#8B9E7B] cursor-pointer"><Pencil className="w-4 h-4" /></button>
-                    <button onClick={() =>handleDelete(s)} className="p-2 rounded-xl border border-red-200 text-red-500 hover:bg-red-50 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                    <button
+                      onClick={() => setViewing(s)}
+                      title="Xem chi tiết"
+                      aria-label={`Xem chi tiết dịch vụ ${s.name}`}
+                      className="p-2 rounded-xl border border-[#DDD8CC] text-[#3E5C3B] hover:border-[#8B9E7B] hover:bg-[#8B9E7B]/10 cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => openEdit(s)}
+                      title="Chỉnh sửa"
+                      aria-label={`Chỉnh sửa dịch vụ ${s.name}`}
+                      className="p-2 rounded-xl border border-[#DDD8CC] hover:border-[#8B9E7B] cursor-pointer"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(s)}
+                      title="Xóa"
+                      aria-label={`Xóa dịch vụ ${s.name}`}
+                      className="p-2 rounded-xl border border-red-200 text-red-500 hover:bg-red-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </td>
               </tr>
-            ))}
+            ))
+            )}
           </tbody>
         </table>
       </div>
+
+      {viewing && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="service-detail-modal-title"
+          onClick={() => setViewing(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl border border-[#DDD8CC]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative h-56 bg-[#FAF9F5] border-b border-[#DDD8CC]">
+              {viewing.imageUrl ? (
+                <img src={viewing.imageUrl} alt={viewing.name} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-[#8B9E7B]">
+                  <Camera className="w-12 h-12" />
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                aria-label="Đóng hộp thoại chi tiết"
+                className="absolute top-3.5 right-3.5 p-2 rounded-full bg-white/90 text-[#1E231D] hover:bg-white shadow cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <span className="absolute bottom-3.5 left-4 px-3 py-1 rounded-full bg-white/95 text-[#E07A5F] text-sm font-bold shadow-sm">
+                {formatVND(viewing.basePrice)}
+              </span>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8B9E7B]">Chi Tiết Gói Dịch Vụ</p>
+                <h3 id="service-detail-modal-title" className="font-serif text-2xl font-bold text-[#1E231D] mt-0.5">
+                  {viewing.name}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2 mt-2 text-xs text-[#4F564D]">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#DDD8CC]">
+                    <Clock className="w-3.5 h-3.5 text-[#8B9E7B]" />
+                    {viewing.duration}
+                  </span>
+                  {viewing.slug && (
+                    <span className="px-2.5 py-1 rounded-full bg-[#FAF9F5] border border-[#DDD8CC] font-mono text-[11px]">
+                      /dich-vu/{viewing.slug}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC]">
+                  <span className="block text-[#4F564D]">Định mức retouch miễn phí</span>
+                  <span className="block text-sm font-bold text-[#3E5C3B] mt-0.5">
+                    {viewing.includedRetouchCount ?? 10} ảnh
+                  </span>
+                </div>
+                <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC]">
+                  <span className="block text-[#4F564D]">Phí retouch thêm</span>
+                  <span className="block text-sm font-bold text-[#E07A5F] mt-0.5">
+                    +{formatVND(viewing.extraRetouchPrice ?? 50000)} / ảnh
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC] text-sm text-[#4F564D] leading-relaxed whitespace-pre-line max-h-44 overflow-y-auto">
+                {viewing.description || "Chưa có mô tả chi tiết cho gói dịch vụ này."}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DDD8CC]">
+                <a
+                  href={`/dich-vu/${viewing.slug || viewing.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold text-[#3E5C3B] bg-[#8B9E7B]/15 hover:bg-[#8B9E7B]/25 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Xem trên trang khách
+                </a>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = viewing;
+                      setViewing(null);
+                      openEdit(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#DDD8CC] text-xs font-semibold text-[#1E231D] hover:bg-[#FAF9F5] cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Chỉnh sửa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewing(null)}
+                    className="px-4 py-2 rounded-full bg-[#3E5C3B] hover:bg-[#2F462D] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">

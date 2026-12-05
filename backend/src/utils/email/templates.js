@@ -93,7 +93,7 @@ export function getBookingConfirmationEmail({
   timeSlot,
   totalPrice,
   depositAmount,
-  vietqrUrl,
+  isDeposited = false,
 }) {
   const shortBookingId = escapeHtml(String(bookingId).replace(/-/g, "").slice(0, 8).toUpperCase());
   const dateFormatted = escapeHtml(formatDate(bookingDate));
@@ -102,12 +102,29 @@ export function getBookingConfirmationEmail({
   const safeConceptName = conceptName ? escapeHtml(conceptName) : "";
   const safePhotographerName = escapeHtml(photographerName);
   const safeTimeSlot = escapeHtml(timeSlot);
-  const safeVietqrUrl = vietqrUrl ? escapeHtml(vietqrUrl) : "";
+
+  const introText = isDeposited
+    ? "Lịch chụp của bạn tại Bơ Studio đã được xác nhận đặt cọc và chốt phòng chụp chính thức! Hẹn gặp bạn đúng giờ nhé."
+    : "Bơ Studio đã nhận được yêu cầu đặt lịch chụp ảnh của bạn! Chúng tôi đã tạm giữ ca chụp trong 15 phút và đang chờ bạn hoàn tất thanh toán cọc qua VNPay.";
+
+  const paymentBoxHtml = isDeposited
+    ? `<div style="text-align: center; margin: 24px 0; padding: 16px; background-color: #EEF5EC; border: 1px solid #8B9E7B; border-radius: 16px;">
+        <p style="margin: 0 0 6px 0; font-size: 13px; font-weight: 700; color: #3E5C3B;">Đã xác nhận đặt cọc thành công</p>
+        <p style="margin: 0; font-size: 12px; color: #4F564D; line-height: 1.5;">
+          Phòng chụp và nhiếp ảnh gia đã được khóa lịch riêng cho bạn. Phần còn lại sẽ được quyết toán sau khi bạn xem và hài lòng với ảnh hậu kỳ.
+        </p>
+      </div>`
+    : `<div style="text-align: center; margin: 24px 0; padding: 16px; background-color: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px;">
+        <p style="margin: 0 0 8px 0; font-size: 13px; font-weight: 600; color: #3E5C3B;">Thanh toán cọc trực tuyến qua Cổng VNPay</p>
+        <p style="margin: 0; font-size: 12px; color: #4F564D; line-height: 1.5;">
+          Nếu bạn chưa hoàn tất bước thanh toán cọc 30%, hãy truy cập mục <strong>Lịch chụp của tôi</strong> trên website Bơ Studio và bấm <strong>"Thanh toán cọc qua VNPay"</strong> trong vòng 15 phút để chốt ca chụp.
+        </p>
+      </div>`;
 
   const bodyHtml = `
     <h2 class="greeting">Xin chào ${safeCustomerName},</h2>
     <p style="font-size: 14px; color: #4F564D; margin-bottom: 20px;">
-      Bơ Studio đã nhận được yêu cầu đặt lịch chụp ảnh của bạn! Chúng tôi đã tạm giữ ca chụp và đang chờ bạn xác nhận chuyển cọc để hoàn tất giữ chỗ.
+      ${introText}
     </p>
     <div class="info-card">
       <div class="info-row"><span class="info-label">Mã đơn đặt lịch</span><span class="info-value">#${shortBookingId}</span></div>
@@ -122,12 +139,7 @@ export function getBookingConfirmationEmail({
         <span class="info-value highlight-price">${escapeHtml(formatVND(depositAmount))}</span>
       </div>
     </div>
-    ${safeVietqrUrl ? `
-    <div style="text-align: center; margin: 24px 0; padding: 16px; background-color: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px;">
-      <p style="margin: 0 0 12px 0; font-size: 13px; font-weight: 600; color: #3E5C3B;">Quét mã VietQR để chuyển cọc nhanh:</p>
-      <img src="${safeVietqrUrl}" alt="Mã VietQR cọc Bơ Studio" style="max-width: 220px; border-radius: 12px; border: 1px solid #EAE6DC;" />
-      <p style="margin: 8px 0 0 0; font-size: 11px; color: #8C9488;">Cú pháp chuyển khoản: <strong>BO STUDIO ${shortBookingId}</strong></p>
-    </div>` : ""}
+    ${paymentBoxHtml}
   `;
 
   return wrapStudioEmailLayout({

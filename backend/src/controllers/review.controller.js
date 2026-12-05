@@ -1,7 +1,6 @@
 /**
  * @file backend/src/controllers/review.controller.js
- * @description RESTful API Đánh giá & Chấm điểm 5 sao xác thực (Verified Review).
- * Chống đánh giá ảo: chỉ chủ đơn có trạng thái HOAN_THANH mới được đánh giá 1 lần duy nhất.
+ * @description RESTful API Đánh giá & Chấm điểm 5 sao xác thực (bảng danh_gia).
  */
 
 import { v4 as uuidv4 } from "uuid";
@@ -14,9 +13,6 @@ function parseStar(val) {
   return n;
 }
 
-/**
- * POST /api/reviews (Yêu cầu đăng nhập)
- */
 export async function createReview(req, res) {
   try {
     const { bookingId, serviceRating, photographerRating, comment } = req.body || {};
@@ -38,7 +34,7 @@ export async function createReview(req, res) {
     const cleanComment = comment ? String(comment).trim().slice(0, 1000) : null;
 
     const [bRows] = await pool.query(
-      `SELECT id, user_id, service_id, photographer_id, status FROM bookings WHERE id = ? LIMIT 1`,
+      `SELECT ma_don_dat_lich, ma_nguoi_dung, ma_goi_dich_vu, ma_nhiep_anh_gia, trang_thai FROM don_dat_lich WHERE ma_don_dat_lich = ? LIMIT 1`,
       [bookingId]
     );
     const booking = bRows[0];
@@ -46,21 +42,23 @@ export async function createReview(req, res) {
       return res.status(404).json({ success: false, error: "Không tìm thấy đơn đặt lịch." });
     }
 
-    if (booking.user_id !== session.userId) {
+    if (booking.ma_nguoi_dung !== session.userId) {
       return res.status(403).json({
         success: false,
         error: "Từ chối truy cập: Bạn chỉ có thể đánh giá buổi chụp của chính mình.",
       });
     }
 
-    if (booking.status !== "HOAN_THANH") {
+    if (booking.trang_thai !== "HOAN_THANH") {
       return res.status(400).json({
         success: false,
         error: "Chỉ có thể gửi đánh giá sau khi buổi chụp đã hoàn tất bàn giao (HOAN_THANH).",
       });
     }
 
-    const [existRows] = await pool.query(`SELECT id FROM reviews WHERE booking_id = ? LIMIT 1`, [bookingId]);
+    const [existRows] = await pool.query(`SELECT ma_danh_gia FROM danh_gia WHERE ma_don_dat_lich = ? LIMIT 1`, [
+      bookingId,
+    ]);
     if (existRows.length > 0) {
       return res.status(409).json({
         success: false,
@@ -70,9 +68,18 @@ export async function createReview(req, res) {
 
     const reviewId = uuidv4();
     await pool.query(
-      `INSERT INTO reviews (id, booking_id, user_id, service_id, photographer_id, service_rating, photographer_rating, comment)
+      `INSERT INTO danh_gia (ma_danh_gia, ma_don_dat_lich, ma_nguoi_dung, ma_goi_dich_vu, ma_nhiep_anh_gia, diem_dich_vu, diem_nhiep_anh_gia, nhan_xet)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [reviewId, booking.id, session.userId, booking.service_id, booking.photographer_id, sRating, pRating, cleanComment]
+      [
+        reviewId,
+        booking.ma_don_dat_lich,
+        session.userId,
+        booking.ma_goi_dich_vu,
+        booking.ma_nhiep_anh_gia,
+        sRating,
+        pRating,
+        cleanComment,
+      ]
     );
 
     emitNotification({
@@ -82,10 +89,10 @@ export async function createReview(req, res) {
       message: `${session.fullName} vừa chấm ${sRating}/5 sao cho gói chụp và ${pRating}/5 sao cho nhiếp ảnh gia.`,
       link: "/admin/bookings",
     });
-    notifyPhotographerByProfileId(booking.photographer_id, {
+    notifyPhotographerByProfileId(booking.ma_nhiep_anh_gia, {
       type: "NEW_REVIEW",
       title: "Khách hàng vừa đánh giá bạn",
-      message: `${session.fullName} đã chấm ${pRating}/5 sao cho buổi chụp #${booking.id.slice(0, 8).toUpperCase()}${
+      message: `${session.fullName} đã chấm ${pRating}/5 sao cho buổi chụp #${booking.ma_don_dat_lich.slice(0, 8).toUpperCase()}${
         cleanComment ? `: "${cleanComment.slice(0, 80)}"` : "."
       }`,
       link: "/photographer/profile",
@@ -95,7 +102,7 @@ export async function createReview(req, res) {
       action: "CREATE_REVIEW",
       entityType: "REVIEW",
       entityId: reviewId,
-      summary: `Gửi đánh giá xác thực cho đơn #${booking.id.slice(0, 8).toUpperCase()} (Gói: ${sRating}/5, Thợ: ${pRating}/5).`,
+      summary: `Gửi đánh giá xác thực cho đơn #${booking.ma_don_dat_lich.slice(0, 8).toUpperCase()} (Gói: ${sRating}/5, Thợ: ${pRating}/5).`,
     });
 
     return res.status(201).json({
@@ -103,7 +110,7 @@ export async function createReview(req, res) {
       message: "Cảm ơn bạn đã gửi đánh giá cho Bơ Studio!",
       data: {
         id: reviewId,
-        bookingId: booking.id,
+        bookingId: booking.ma_don_dat_lich,
         serviceRating: sRating,
         photographerRating: pRating,
         comment: cleanComment,
@@ -121,54 +128,51 @@ export async function createReview(req, res) {
   }
 }
 
-/**
- * GET /api/reviews?serviceId=...&photographerId=... (Public)
- */
 export async function getPublicReviews(req, res) {
   try {
     const { serviceId, photographerId } = req.query;
     let sql = `
-      SELECT r.id, r.booking_id, r.service_id, r.photographer_id,
-             r.service_rating, r.photographer_rating, r.comment, r.created_at,
-             u.full_name AS customer_name, u.avatar_url AS customer_avatar_url,
-             s.name AS service_name,
-             p.full_name AS photographer_name,
-             b.booking_date
-      FROM reviews r
-      INNER JOIN users u ON u.id = r.user_id
-      INNER JOIN services s ON s.id = r.service_id
-      INNER JOIN photographers p ON p.id = r.photographer_id
-      INNER JOIN bookings b ON b.id = r.booking_id
+      SELECT r.ma_danh_gia, r.ma_don_dat_lich, r.ma_goi_dich_vu, r.ma_nhiep_anh_gia,
+             r.diem_dich_vu, r.diem_nhiep_anh_gia, r.nhan_xet, r.ngay_tao,
+             u.ho_ten AS customer_name, u.anh_dai_dien AS customer_avatar_url,
+             s.ten_goi AS service_name,
+             p.ho_ten AS photographer_name,
+             b.ngay_chup
+      FROM danh_gia r
+      INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = r.ma_nguoi_dung
+      INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = r.ma_goi_dich_vu
+      INNER JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = r.ma_nhiep_anh_gia
+      INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = r.ma_don_dat_lich
       WHERE 1=1
     `;
     const params = [];
 
     if (serviceId) {
-      sql += ` AND r.service_id = ?`;
+      sql += ` AND r.ma_goi_dich_vu = ?`;
       params.push(serviceId);
     }
     if (photographerId) {
-      sql += ` AND r.photographer_id = ?`;
+      sql += ` AND r.ma_nhiep_anh_gia = ?`;
       params.push(photographerId);
     }
 
-    sql += ` ORDER BY r.created_at DESC LIMIT 50`;
+    sql += ` ORDER BY r.ngay_tao DESC LIMIT 50`;
 
     const [rows] = await pool.query(sql, params);
     const data = rows.map((r) => ({
-      id: r.id,
-      bookingId: r.booking_id,
-      serviceId: r.service_id,
-      photographerId: r.photographer_id,
-      serviceRating: Number(r.service_rating),
-      photographerRating: Number(r.photographer_rating),
-      comment: r.comment,
+      id: r.ma_danh_gia,
+      bookingId: r.ma_don_dat_lich,
+      serviceId: r.ma_goi_dich_vu,
+      photographerId: r.ma_nhiep_anh_gia,
+      serviceRating: Number(r.diem_dich_vu),
+      photographerRating: Number(r.diem_nhiep_anh_gia),
+      comment: r.nhan_xet,
       customerName: r.customer_name,
       customerAvatarUrl: r.customer_avatar_url || null,
       serviceName: r.service_name,
       photographerName: r.photographer_name,
-      bookingDate: r.booking_date,
-      createdAt: r.created_at,
+      bookingDate: r.ngay_chup,
+      createdAt: r.ngay_tao,
     }));
 
     const totalReviews = data.length;

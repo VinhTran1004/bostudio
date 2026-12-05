@@ -1,8 +1,8 @@
 /**
  * @file backend/database/seed.js
- * @description Script nạp dữ liệu mẫu phong phú vào MySQL bằng mysql2 (SQL thuần) cho cả 3 vai trò:
- * ADMIN, PHOTOGRAPHER, CUSTOMER — gồm 6 gói dịch vụ × 3 concept (18 concept), 3 nhiếp ảnh gia,
- * 4 đánh giá xác thực cùng bộ ảnh thực tế phù hợp từng chủ đề.
+ * @description Script nạp dữ liệu mẫu phong phú vào 11 bảng tiếng Việt không dấu của MySQL bằng mysql2 (SQL thuần)
+ * cho cả 3 vai trò: ADMIN, PHOTOGRAPHER, CUSTOMER — gồm 6 gói dịch vụ × 3 chủ đề (18 chủ đề), 3 nhiếp ảnh gia,
+ * 6 đánh giá xác thực 5 sao cùng bộ ảnh thực tế phù hợp từng chủ đề.
  */
 
 import bcrypt from "bcryptjs";
@@ -14,18 +14,18 @@ import { pruneOrphanStorageFiles } from "../src/utils/fileStorage.js";
 async function main() {
   await ensureSchemaUpgrades();
 
-  console.log("--- Đang làm sạch dữ liệu cũ trên cả 11 bảng ---");
-  await pool.query("DELETE FROM reviews");
-  await pool.query("DELETE FROM notifications");
-  await pool.query("DELETE FROM audit_logs");
-  await pool.query("DELETE FROM photos");
-  await pool.query("DELETE FROM albums");
-  await pool.query("DELETE FROM bookings");
-  await pool.query("DELETE FROM photographer_leaves");
-  await pool.query("DELETE FROM concepts");
-  await pool.query("DELETE FROM services");
-  await pool.query("DELETE FROM photographers");
-  await pool.query("DELETE FROM users");
+  console.log("--- Đang làm sạch dữ liệu cũ trên cả 11 bảng tiếng Việt ---");
+  await pool.query("DELETE FROM danh_gia");
+  await pool.query("DELETE FROM thong_bao");
+  await pool.query("DELETE FROM nhat_ky_hoat_dong");
+  await pool.query("DELETE FROM anh_trong_bo");
+  await pool.query("DELETE FROM bo_anh");
+  await pool.query("DELETE FROM don_dat_lich");
+  await pool.query("DELETE FROM lich_nghi_phep");
+  await pool.query("DELETE FROM chu_de_chup");
+  await pool.query("DELETE FROM goi_dich_vu");
+  await pool.query("DELETE FROM nhiep_anh_gia");
+  await pool.query("DELETE FROM nguoi_dung");
 
   console.log("--- Đang tạo tài khoản cho 3 vai trò (ADMIN / PHOTOGRAPHER / CUSTOMER) ---");
   const salt = await bcrypt.genSalt(10);
@@ -41,7 +41,7 @@ async function main() {
   const customer6Id = uuidv4();
 
   await pool.query(
-    `INSERT INTO users (id, email, password_hash, full_name, role, phone) VALUES
+    `INSERT INTO nguoi_dung (ma_nguoi_dung, email, mat_khau_ma_hoa, ho_ten, vai_tro, so_dien_thoai) VALUES
      (?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?),
@@ -68,7 +68,7 @@ async function main() {
   const photog3Id = uuidv4();
 
   await pool.query(
-    `INSERT INTO photographers (id, full_name, specialty, experience_years, avatar_url, bio, user_id) VALUES
+    `INSERT INTO nhiep_anh_gia (ma_nhiep_anh_gia, ho_ten, so_truong, so_nam_kinh_nghiem, anh_dai_dien, gioi_thieu, ma_nguoi_dung) VALUES
      (?, ?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?, ?)`,
@@ -77,27 +77,27 @@ async function main() {
       "Hoàng Nam",
       "Chân dung Nàng thơ, Áo dài & Ánh sáng tự nhiên",
       6,
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=600&q=80",
+      "/photographers/hoang-nam.jpg",
       "Hơn 6 năm chuyên sâu nhiếp ảnh ánh sáng tự nhiên, tận tâm hướng dẫn biểu cảm giúp khách hàng thả lỏng tự nhiên nhất trước ống kính.",
       photogUser1Id,
       photog2Id,
       "Minh Trang",
       "Couple, Lookbook & Concept Cổ điển",
       5,
-      "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=600&q=80",
+      "/photographers/minh-trang.jpg",
       "Tỉ mỉ trong bố cục và sắc độ màu film, định hình phong cách cá nhân mang hơi thở tạp chí hiện đại và giàu cảm xúc.",
       null,
       photog3Id,
       "Đức Anh",
       "Profile Doanh nhân, Gia đình & Ngoại cảnh",
       4,
-      "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=600&q=80",
+      "/photographers/duc-anh.jpg",
       "Thành thạo kỹ thuật kiểm soát đèn Studio và bắt trọn khoảnh khắc tự nhiên của gia đình, nhóm bạn trong không gian ấm áp.",
       null,
     ]
   );
 
-  console.log("--- Đang tạo 6 Gói Dịch vụ & 18 Concept (mỗi gói đúng 3 concept) ---");
+  console.log("--- Đang tạo 6 Gói Dịch vụ & 18 Chủ đề (mỗi gói đúng 3 chủ đề) ---");
   const serviceMuseId = uuidv4();
   const serviceAoDaiId = uuidv4();
   const serviceCoupleId = uuidv4();
@@ -106,7 +106,7 @@ async function main() {
   const serviceFamilyId = uuidv4();
 
   await pool.query(
-    `INSERT INTO services (id, name, description, duration, base_price, included_retouch_count, extra_retouch_price, image_url) VALUES
+    `INSERT INTO goi_dich_vu (ma_goi_dich_vu, ten_goi, mo_ta, thoi_luong, gia_co_ban, so_anh_chinh_sua_mac_dinh, phi_chinh_sua_them, anh_bia) VALUES
      (?, ?, ?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?, ?, ?),
@@ -121,7 +121,7 @@ async function main() {
       1200000,
       10,
       50000,
-      "https://images.unsplash.com/photo-1502823403499-6ccfcf4fb453?auto=format&fit=crop&w=900&q=85",
+      "/services/service-nang-tho.jpg",
 
       serviceAoDaiId,
       "Chụp Ảnh Áo Dài Truyền Thống & Cách Tân",
@@ -130,7 +130,7 @@ async function main() {
       1650000,
       12,
       50000,
-      "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=900&q=85",
+      "/services/service-ao-dai.jpg",
 
       serviceCoupleId,
       "Chụp Couple / Kỷ Niệm",
@@ -139,7 +139,7 @@ async function main() {
       2100000,
       15,
       50000,
-      "https://images.unsplash.com/photo-1516589178581-6cd7833ae3b2?auto=format&fit=crop&w=900&q=85",
+      "/services/service-couple.jpg",
 
       serviceProfileId,
       "Chụp Profile Cá Nhân & Lookbook",
@@ -148,7 +148,7 @@ async function main() {
       1500000,
       12,
       60000,
-      "https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=900&q=85",
+      "/services/service-profile.jpg",
 
       serviceGroupId,
       "Chụp Nhóm Bạn / Kỷ Yếu",
@@ -166,13 +166,12 @@ async function main() {
       2600000,
       18,
       50000,
-      "https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=900&q=85",
+      "/services/service-gia-dinh.jpg",
     ]
   );
 
-  // 18 Concept (6 gói × 3 concept)
+  // 24 Chủ đề chụp (6 gói × 4 chủ đề)
   const conceptsData = [
-    // 1. Chụp Concept Nàng Thơ (3 concept)
     [
       uuidv4(), serviceMuseId, "Nắng Sớm Bên Cửa Sổ",
       "Ánh nắng mềm xuyên qua rèm voan trắng tại Studio, tôn lên đường nét thanh thoát và làn da tự nhiên không gắt sáng.",
@@ -191,8 +190,6 @@ async function main() {
       "Ngoại cảnh Hà Nội", 300000,
       "https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&w=900&q=85",
     ],
-
-    // 2. Chụp Ảnh Áo Dài Truyền Thống & Cách Tân (3 concept)
     [
       uuidv4(), serviceAoDaiId, "Áo Dài Nắng Sớm Studio",
       "Bối cảnh phông lụa kem tối giản kết hợp bình hoa sen, quạt giấy và ánh sáng cửa sổ dịu nhẹ tôn lên phom dáng thướt tha của tà áo dài.",
@@ -211,8 +208,6 @@ async function main() {
       "Ngoại cảnh Hồ Tây, Hà Nội", 350000,
       "https://images.unsplash.com/photo-1469334031218-e382a71b716b?auto=format&fit=crop&w=900&q=85",
     ],
-
-    // 3. Chụp Couple / Kỷ Niệm (3 concept)
     [
       uuidv4(), serviceCoupleId, "Tối Giản Chuẩn Hàn Quốc",
       "Phông nền kem trơn thanh lịch, tập trung trọn vẹn vào ánh mắt và cử chỉ tình cảm tinh tế của hai người.",
@@ -231,8 +226,6 @@ async function main() {
       "Ngoại cảnh Phố Cổ, Hà Nội", 300000,
       "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=85",
     ],
-
-    // 4. Chụp Profile Cá Nhân & Lookbook (3 concept)
     [
       uuidv4(), serviceProfileId, "Chân Dung Doanh Nhân Tối Giản",
       "Hệ đèn định khối sắc nét trên phông xám khói và kem nhạt, tạo phong thái tự tin, đáng tin cậy cho hồ sơ cá nhân.",
@@ -251,8 +244,6 @@ async function main() {
       "Tại Bơ Studio", 150000,
       "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=900&q=85&sat=-100&con=15",
     ],
-
-    // 5. Chụp Nhóm Bạn / Kỷ Yếu (3 concept)
     [
       uuidv4(), serviceGroupId, "Thanh Xuân Sân Trường",
       "Ghi lại năng lượng rực rỡ của hội bạn thân dưới tán cây nắng sớm, vừa tự nhiên vừa giàu cảm xúc kỷ niệm.",
@@ -271,8 +262,6 @@ async function main() {
       "Tại Bơ Studio", 0,
       "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=900&q=85",
     ],
-
-    // 6. Chụp Gia Đình Ấm Áp (3 concept)
     [
       uuidv4(), serviceFamilyId, "Gia Đình Ấm Áp Ánh Sáng Tự Nhiên",
       "Không gian Studio ngập nắng dịu với ghế sofa kem và thảm mộc, giúp cả nhà và em bé thoải mái như ở nhà.",
@@ -291,11 +280,48 @@ async function main() {
       "Tại Bơ Studio", 200000,
       "https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=900&q=85",
     ],
+    // +6 Chủ đề bổ sung (mỗi gói thêm 1 chủ đề, tổng 24 chủ đề)
+    [
+      uuidv4(), serviceMuseId, "Nàng Thơ Linen & Trà Chiều",
+      "Không gian phòng nắng nhẹ bên bàn trà mộc, váy linen tông kem và bình hoa khô tạo nên những khung hình trong trẻo, dịu dàng.",
+      "Tại Bơ Studio", 150000,
+      "/services/service-nang-tho.jpg",
+    ],
+    [
+      uuidv4(), serviceAoDaiId, "Áo Dài Lụa Sen Sớm",
+      "Ánh nắng sớm dịu nhẹ tôn lên chất liệu lụa tơ tằm cùng đóa sen thanh khiết trong không gian tường vôi tối giản đầy chất thơ.",
+      "Tại Bơ Studio", 200000,
+      "/services/service-ao-dai.jpg",
+    ],
+    [
+      uuidv4(), serviceCoupleId, "Hẹn Hò Vườn Nắng Chiều",
+      "Ghi lại những cái nắm tay và nụ cười tự nhiên của hai bạn giữa khu vườn xanh ngập nắng vàng cuối chiều đầy lãng mạn.",
+      "Ngoại cảnh Hà Nội", 300000,
+      "/services/service-couple.jpg",
+    ],
+    [
+      uuidv4(), serviceProfileId, "Editorial Nghệ Sĩ & Thương Hiệu Cá Nhân",
+      "Phong cách tạp chí tối giản với blazer tông trầm – kem và ánh sáng định khối mềm, khẳng định dấu ấn chuyên nghiệp đầy cuốn hút.",
+      "Tại Bơ Studio", 250000,
+      "/services/service-profile.jpg",
+    ],
+    [
+      uuidv4(), serviceGroupId, "Tiệc Trà Thanh Xuân Trong Phòng Nắng",
+      "Không gian phòng chụp trần cao với sofa kem và ánh sáng tự nhiên ngập tràn, để cả nhóm bạn thân thỏa sức trò chuyện và lưu giữ khoảnh khắc ấm cúng.",
+      "Tại Bơ Studio", 150000,
+      "https://images.unsplash.com/photo-1524250502761-1ac6f2e30d43?auto=format&fit=crop&w=900&q=85",
+    ],
+    [
+      uuidv4(), serviceFamilyId, "Tổ Ấm Cuối Tuần Bên Sofa Kem",
+      "Khoảnh khắc sum vầy giản dị của bố mẹ và bé trên chiếc sofa kem mềm mại dưới ánh nắng cửa sổ, giữ trọn nụ cười hồn nhiên của tuổi thơ.",
+      "Tại Bơ Studio", 150000,
+      "/services/service-gia-dinh.jpg",
+    ],
   ];
 
   const conceptPlaceholders = conceptsData.map(() => "(?, ?, ?, ?, ?, ?, ?)").join(",\n     ");
   await pool.query(
-    `INSERT INTO concepts (id, service_id, name, description, location, extra_price, image_url) VALUES
+    `INSERT INTO chu_de_chup (ma_chu_de_chup, ma_goi_dich_vu, ten_chu_de, mo_ta, dia_diem, phu_thu, anh_minh_hoa) VALUES
      ${conceptPlaceholders}`,
     conceptsData.flat()
   );
@@ -308,7 +334,7 @@ async function main() {
   const c13 = conceptsData[12][0];
   const c16 = conceptsData[15][0];
 
-  console.log("--- Đang tạo Đơn đặt lịch mẫu, Album Duyệt ảnh & 6 Đánh giá xác thực 5 sao ---");
+  console.log("--- Đang tạo Đơn đặt lịch mẫu, Bộ ảnh Duyệt & 6 Đánh giá xác thực 5 sao ---");
   const nowVN = new Date(Date.now() + 7 * 60 * 60 * 1000);
   const todayStr = nowVN.toISOString().slice(0, 10);
   const pastDate1 = new Date(nowVN.getTime() - 18 * 86400000).toISOString().slice(0, 10);
@@ -327,7 +353,7 @@ async function main() {
   const doneB6 = uuidv4();
 
   await pool.query(
-    `INSERT INTO bookings (id, user_id, service_id, concept_id, photographer_id, booking_date, time_slot, total_price, deposit_amount, paid_amount, is_fully_paid, payment_method, status, client_note)
+    `INSERT INTO don_dat_lich (ma_don_dat_lich, ma_nguoi_dung, ma_goi_dich_vu, ma_chu_de_chup, ma_nhiep_anh_gia, ngay_chup, khung_gio, tong_tien, tien_coc, so_tien_da_tra, da_thanh_toan_du, phuong_thuc_thanh_toan, trang_thai, ghi_chu_khach)
      VALUES
      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?),
@@ -337,24 +363,24 @@ async function main() {
      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?),
      (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
-      activeBookingId, customer1Id, serviceMuseId, c1, photog1Id, todayStr, "08:30 - 10:30", 1200000, 360000, 360000, false, "VIETQR", "CHO_DUYET_ANH", "Ưu tiên chụp góc nghiêng bên trái giúp mình nhé.",
-      doneB1, customer1Id, serviceAoDaiId, c4, photog1Id, pastDate1, "08:30 - 10:30", 1650000, 495000, 1650000, true, "VIETQR", "HOAN_THANH", "Mình mặc áo dài lụa màu kem, nhờ anh chỉnh màu dịu nhẹ.",
-      doneB2, customer2Id, serviceCoupleId, c7, photog2Id, pastDate2, "10:30 - 12:30", 2100000, 630000, 2100000, true, "VIETQR", "HOAN_THANH", "Kỷ niệm 3 năm quen nhau.",
-      doneB3, customer3Id, serviceProfileId, c10, photog3Id, pastDate3, "08:30 - 10:30", 1500000, 450000, 1500000, true, "VIETQR", "HOAN_THANH", "Cần ảnh profile dùng cho LinkedIn và hội thảo.",
-      doneB4, customer4Id, serviceFamilyId, c16, photog3Id, pastDate4, "08:30 - 10:30", 2600000, 780000, 2600000, true, "VIETQR", "HOAN_THANH", "Gia đình 4 người có bé 3 tuổi.",
-      doneB5, customer5Id, serviceGroupId, c13, photog2Id, pastDate5, "13:30 - 15:30", 2400000, 720000, 2400000, true, "VIETQR", "HOAN_THANH", "Nhóm 5 bạn chụp kỷ yếu cuối năm.",
-      doneB6, customer6Id, serviceMuseId, c2, photog1Id, pastDate6, "10:30 - 12:30", 1450000, 435000, 1450000, true, "VIETQR", "HOAN_THANH", "Thích tone màu ấm cổ điển nhẹ nhàng.",
+      activeBookingId, customer1Id, serviceMuseId, c1, photog1Id, todayStr, "08:30 - 10:30", 1200000, 360000, 360000, false, "VNPAY", "CHO_DUYET_ANH", "Ưu tiên chụp góc nghiêng bên trái giúp mình nhé.",
+      doneB1, customer1Id, serviceAoDaiId, c4, photog1Id, pastDate1, "08:30 - 10:30", 1650000, 495000, 1650000, true, "VNPAY", "HOAN_THANH", "Mình mặc áo dài lụa màu kem, nhờ anh chỉnh màu dịu nhẹ.",
+      doneB2, customer2Id, serviceCoupleId, c7, photog2Id, pastDate2, "10:30 - 12:30", 2100000, 630000, 2100000, true, "VNPAY", "HOAN_THANH", "Kỷ niệm 3 năm quen nhau.",
+      doneB3, customer3Id, serviceProfileId, c10, photog3Id, pastDate3, "08:30 - 10:30", 1500000, 450000, 1500000, true, "VNPAY", "HOAN_THANH", "Cần ảnh profile dùng cho LinkedIn và hội thảo.",
+      doneB4, customer4Id, serviceFamilyId, c16, photog3Id, pastDate4, "08:30 - 10:30", 2600000, 780000, 2600000, true, "VNPAY", "HOAN_THANH", "Gia đình 4 người có bé 3 tuổi.",
+      doneB5, customer5Id, serviceGroupId, c13, photog2Id, pastDate5, "13:30 - 15:30", 2400000, 720000, 2400000, true, "VNPAY", "HOAN_THANH", "Nhóm 5 bạn chụp kỷ yếu cuối năm.",
+      doneB6, customer6Id, serviceMuseId, c2, photog1Id, pastDate6, "10:30 - 12:30", 1450000, 435000, 1450000, true, "VNPAY", "HOAN_THANH", "Thích tone màu ấm cổ điển nhẹ nhàng.",
     ]
   );
 
   const albumId = uuidv4();
   await pool.query(
-    `INSERT INTO albums (id, booking_id, title, status) VALUES (?, ?, ?, ?)`,
+    `INSERT INTO bo_anh (ma_bo_anh, ma_don_dat_lich, tieu_de, trang_thai) VALUES (?, ?, ?, ?)`,
     [albumId, activeBookingId, "Bộ ảnh Nàng Thơ Nắng Sớm - Lan Anh", "CHO_KHACH_DUYET"]
   );
 
   await pool.query(
-    `INSERT INTO photos (id, album_id, watermark_url, clean_url, is_selected, client_note) VALUES
+    `INSERT INTO anh_trong_bo (ma_anh, ma_bo_anh, anh_xem_truoc, anh_goc_bao_mat, da_duoc_chon, ghi_chu_khach) VALUES
       (?, ?, ?, ?, ?, ?),
       (?, ?, ?, ?, ?, ?),
       (?, ?, ?, ?, ?, ?),
@@ -380,7 +406,7 @@ async function main() {
   );
 
   await pool.query(
-    `INSERT INTO reviews (id, booking_id, user_id, service_id, photographer_id, service_rating, photographer_rating, comment) VALUES
+    `INSERT INTO danh_gia (ma_danh_gia, ma_don_dat_lich, ma_nguoi_dung, ma_goi_dich_vu, ma_nhiep_anh_gia, diem_dich_vu, diem_nhiep_anh_gia, nhan_xet) VALUES
       (?, ?, ?, ?, ?, ?, ?, ?),
       (?, ?, ?, ?, ?, ?, ?, ?),
       (?, ?, ?, ?, ?, ?, ?, ?),
@@ -403,12 +429,12 @@ async function main() {
     ]
   );
 
-  // Tự động sinh Friendly Slug cho toàn bộ services, concepts, photographers vừa nạp
+  // Tự động sinh đường dẫn thân thiện (duong_dan) cho goi_dich_vu, chu_de_chup, nhiep_anh_gia
   await ensureSchemaUpgrades();
 
   const pruned = await pruneOrphanStorageFiles(pool);
   console.log(`--- Đã dọn dẹp file mồ côi: ${pruned.removedPublic} ảnh public, ${pruned.removedPrivate} ảnh private ---`);
-  console.log("Khởi tạo Seed dữ liệu mẫu (6 gói × 3 concept = 18 concept, 3 thợ ảnh, 6 đánh giá) thành công!");
+  console.log("Khởi tạo Seed dữ liệu mẫu vào 11 bảng tiếng Việt thành công!");
 }
 
 main()

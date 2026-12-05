@@ -10,23 +10,27 @@ const ToastContext = createContext(null);
 
 const TOAST_STYLES = {
   success: {
-    wrap: "bg-white border-emerald-300 text-[#1E231D]",
-    iconWrap: "bg-emerald-100 text-emerald-700",
+    wrap: "bg-studio-surface/98 border-studio-primary/70 text-studio-text",
+    accentBar: "bg-studio-dark",
+    iconWrap: "bg-studio-cream text-studio-dark",
     Icon: CheckCircle2,
   },
   error: {
-    wrap: "bg-white border-rose-300 text-[#1E231D]",
-    iconWrap: "bg-rose-100 text-rose-700",
+    wrap: "bg-studio-surface/98 border-red-300 text-studio-text",
+    accentBar: "bg-red-600",
+    iconWrap: "bg-red-50 text-red-700",
     Icon: AlertCircle,
   },
   warning: {
-    wrap: "bg-white border-amber-300 text-[#1E231D]",
-    iconWrap: "bg-amber-100 text-amber-700",
+    wrap: "bg-studio-surface/98 border-amber-300 text-studio-text",
+    accentBar: "bg-amber-600",
+    iconWrap: "bg-amber-50 text-amber-800",
     Icon: AlertTriangle,
   },
   info: {
-    wrap: "bg-white border-[#8B9E7B] text-[#1E231D]",
-    iconWrap: "bg-[#3E5C3B]/10 text-[#3E5C3B]",
+    wrap: "bg-studio-surface/98 border-studio-border text-studio-text",
+    accentBar: "bg-studio-primary-hover",
+    iconWrap: "bg-studio-cream-soft text-studio-dark",
     Icon: Info,
   },
 };
@@ -61,7 +65,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={toast}>
       {children}
       <div
-        className="fixed top-20 right-4 z-[120] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"
+        className="fixed top-[84px] right-4 z-[120] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"
         aria-live="polite"
       >
         {toasts.map((item) => {
@@ -70,19 +74,28 @@ export function ToastProvider({ children }) {
           return (
             <div
               key={item.id}
-              className={`pointer-events-auto rounded-2xl border shadow-lg p-3.5 flex items-start gap-3 animate-fade-in ${style.wrap}`}
+              role={item.type === "error" ? "alert" : "status"}
+              className={`pointer-events-auto relative overflow-hidden rounded-2xl border backdrop-blur-md shadow-[var(--shadow-studio-md)] pl-4 pr-2.5 py-3 flex items-start gap-3 animate-fade-in ${style.wrap}`}
             >
-              <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${style.iconWrap}`}>
-                <Icon className="w-4 h-4" />
+              <span
+                className={`absolute left-0 top-0 bottom-0 w-1 ${style.accentBar}`}
+                aria-hidden="true"
+              />
+              <span
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${style.iconWrap}`}
+              >
+                <Icon className="w-4 h-4" aria-hidden="true" />
               </span>
-              <p className="text-xs sm:text-sm leading-relaxed flex-1 pt-0.5">{item.message}</p>
+              <p className="text-xs sm:text-sm leading-relaxed flex-1 pt-1 text-studio-text">
+                {item.message}
+              </p>
               <button
                 type="button"
                 onClick={() => removeToast(item.id)}
-                className="p-1 rounded-lg text-[#8C9488] hover:text-[#1E231D] hover:bg-[#F4F1EA] cursor-pointer shrink-0"
+                className="w-10 h-10 -mr-1 -mt-1 rounded-full flex items-center justify-center text-studio-muted hover:text-studio-text hover:bg-studio-cream-soft transition-colors cursor-pointer shrink-0"
                 aria-label="Đóng thông báo"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           );

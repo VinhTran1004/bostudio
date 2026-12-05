@@ -1,15 +1,14 @@
 /**
  * @file backend/src/controllers/customer.controller.js
- * @description RESTful API quản lý Khách hàng phía Admin (CRUD).
+ * @description RESTful API quản lý Khách hàng phía Admin (bảng nguoi_dung).
  */
 
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
 import { pool } from "../config/db.js";
+import { validateStrongPassword } from "../utils/validators.js";
 
-/**
- * GET /api/admin/customers (Hỗ trợ phân trang & lọc ?page=1&limit=10&role=...&q=... — Mục 5.5)
- */
 export async function getCustomers(req, res) {
   try {
     const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
@@ -20,19 +19,19 @@ export async function getCustomers(req, res) {
     const whereClauses = ["1=1"];
     const whereParams = [];
     if (req.query.role && req.query.role !== "ALL") {
-      whereClauses.push("u.role = ?");
+      whereClauses.push("u.vai_tro = ?");
       whereParams.push(String(req.query.role));
     }
     if (req.query.q && String(req.query.q).trim()) {
       const like = `%${String(req.query.q).trim()}%`;
-      whereClauses.push("(u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)");
+      whereClauses.push("(u.ho_ten LIKE ? OR u.email LIKE ? OR u.so_dien_thoai LIKE ?)");
       whereParams.push(like, like, like);
     }
     const whereSql = whereClauses.join(" AND ");
 
     let total = 0;
     if (hasPagination) {
-      const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM users u WHERE ${whereSql}`, whereParams);
+      const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM nguoi_dung u WHERE ${whereSql}`, whereParams);
       total = Number(countRows[0]?.cnt || 0);
     }
 
@@ -40,24 +39,24 @@ export async function getCustomers(req, res) {
     const queryParams = hasPagination ? [...whereParams, limit, offset] : whereParams;
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.created_at,
-        COUNT(b.id) AS bookings_count,
-        COALESCE(SUM(CASE WHEN b.status NOT IN ('CHO_XAC_NHAN', 'DA_HUY') THEN (CASE WHEN b.paid_amount > 0 THEN b.paid_amount WHEN b.is_fully_paid = 1 THEN b.total_price ELSE b.deposit_amount END) ELSE 0 END), 0) AS total_spent
-       FROM users u
-       LEFT JOIN bookings b ON b.user_id = u.id
+      `SELECT u.ma_nguoi_dung, u.ho_ten, u.email, u.so_dien_thoai, u.vai_tro, u.ngay_tao,
+        COUNT(b.ma_don_dat_lich) AS bookings_count,
+        COALESCE(SUM(CASE WHEN b.trang_thai NOT IN ('CHO_XAC_NHAN', 'DA_HUY') THEN (CASE WHEN b.so_tien_da_tra > 0 THEN b.so_tien_da_tra WHEN b.da_thanh_toan_du = 1 THEN b.tong_tien ELSE b.tien_coc END) ELSE 0 END), 0) AS total_spent
+       FROM nguoi_dung u
+       LEFT JOIN don_dat_lich b ON b.ma_nguoi_dung = u.ma_nguoi_dung
        WHERE ${whereSql}
-       GROUP BY u.id
-       ORDER BY u.created_at DESC${limitSql}`,
+       GROUP BY u.ma_nguoi_dung
+       ORDER BY u.ngay_tao DESC${limitSql}`,
       queryParams
     );
 
     const data = rows.map((u) => ({
-      id: u.id,
-      fullName: u.full_name,
+      id: u.ma_nguoi_dung,
+      fullName: u.ho_ten,
       email: u.email,
-      phone: u.phone,
-      role: u.role,
-      createdAt: u.created_at,
+      phone: u.so_dien_thoai,
+      role: u.vai_tro,
+      createdAt: u.ngay_tao,
       bookingsCount: Number(u.bookings_count),
       totalSpent: Number(u.total_spent),
     }));
@@ -80,9 +79,6 @@ export async function getCustomers(req, res) {
   }
 }
 
-/**
- * POST /api/admin/customers
- */
 export async function createCustomer(req, res) {
   try {
     const { fullName, email, phone, password } = req.body;
@@ -94,24 +90,31 @@ export async function createCustomer(req, res) {
     }
 
     const cleanEmail = String(email).toLowerCase().trim();
-    const [existing] = await pool.query(`SELECT id FROM users WHERE email = ? LIMIT 1`, [cleanEmail]);
-    if (existing.length >0) {
+    const [existing] = await pool.query(`SELECT ma_nguoi_dung FROM nguoi_dung WHERE email = ? LIMIT 1`, [cleanEmail]);
+    if (existing.length > 0) {
       return res.status(409).json({ success: false, error: "Email này đã tồn tại trong hệ thống." });
     }
 
-    const rawPassword = String(password || "").trim() || "123456789";
+    const providedPassword = String(password || "").trim();
+    if (providedPassword) {
+      const pwCheck = validateStrongPassword(providedPassword);
+      if (!pwCheck.valid) {
+        return res.status(400).json({ success: false, error: pwCheck.error });
+      }
+    }
+    const rawPassword = providedPassword || `Bo@${crypto.randomBytes(6).toString("hex")}9A`;
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(rawPassword, salt);
     const id = uuidv4();
 
     await pool.query(
-      `INSERT INTO users (id, full_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?, 'CUSTOMER')`,
+      `INSERT INTO nguoi_dung (ma_nguoi_dung, ho_ten, email, so_dien_thoai, mat_khau_ma_hoa, vai_tro) VALUES (?, ?, ?, ?, ?, 'CUSTOMER')`,
       [id, String(fullName).trim(), cleanEmail, phone ? String(phone).trim() : null, passwordHash]
     );
 
     return res.status(201).json({
       success: true,
-      message: `Đã tạo tài khoản khách hàng "${String(fullName).trim()}"thành công!`,
+      message: `Đã tạo tài khoản khách hàng "${String(fullName).trim()}" thành công!`,
       data: { id, fullName: String(fullName).trim(), email: cleanEmail, phone: phone || null, role: "CUSTOMER" },
     });
   } catch (error) {
@@ -120,9 +123,6 @@ export async function createCustomer(req, res) {
   }
 }
 
-/**
- * PUT /api/admin/customers/:id
- */
 export async function updateCustomer(req, res) {
   try {
     const { id } = req.params;
@@ -132,19 +132,21 @@ export async function updateCustomer(req, res) {
       return res.status(400).json({ success: false, error: "Họ và tên không được để trống." });
     }
 
-    const [rows] = await pool.query(`SELECT id, role FROM users WHERE id = ? LIMIT 1`, [id]);
+    const [rows] = await pool.query(`SELECT ma_nguoi_dung, vai_tro FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1`, [
+      id,
+    ]);
     const targetUser = rows[0];
     if (!targetUser) {
       return res.status(404).json({ success: false, error: "Không tìm thấy tài khoản người dùng." });
     }
-    if (targetUser.role === "ADMIN") {
+    if (targetUser.vai_tro === "ADMIN") {
       return res.status(403).json({
         success: false,
         error: "Tài khoản Quản trị viên (Admin) được thiết lập cố định bảo mật, tuyệt đối không thể chỉnh sửa thông tin.",
       });
     }
 
-    await pool.query(`UPDATE users SET full_name = ?, phone = ? WHERE id = ?`, [
+    await pool.query(`UPDATE nguoi_dung SET ho_ten = ?, so_dien_thoai = ? WHERE ma_nguoi_dung = ?`, [
       String(fullName).trim(),
       phone ? String(phone).trim() : null,
       id,
@@ -152,7 +154,7 @@ export async function updateCustomer(req, res) {
 
     return res.json({
       success: true,
-      message: `Cập nhật thông tin khách hàng "${String(fullName).trim()}"thành công!`,
+      message: `Cập nhật thông tin khách hàng "${String(fullName).trim()}" thành công!`,
     });
   } catch (error) {
     console.error("Lỗi updateCustomer:", error);
@@ -160,9 +162,6 @@ export async function updateCustomer(req, res) {
   }
 }
 
-/**
- * DELETE /api/admin/customers/:id
- */
 export async function deleteCustomer(req, res) {
   try {
     const { id } = req.params;
@@ -171,28 +170,28 @@ export async function deleteCustomer(req, res) {
     }
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.role, (SELECT COUNT(*) FROM bookings b WHERE b.user_id = u.id) AS bookings_count
-       FROM users u WHERE u.id = ? LIMIT 1`,
+      `SELECT u.ma_nguoi_dung, u.vai_tro, (SELECT COUNT(*) FROM don_dat_lich b WHERE b.ma_nguoi_dung = u.ma_nguoi_dung) AS bookings_count
+       FROM nguoi_dung u WHERE u.ma_nguoi_dung = ? LIMIT 1`,
       [id]
     );
     const targetUser = rows[0];
     if (!targetUser) {
       return res.status(404).json({ success: false, error: "Không tìm thấy khách hàng." });
     }
-    if (targetUser.role === "ADMIN") {
+    if (targetUser.vai_tro === "ADMIN") {
       return res.status(403).json({
         success: false,
         error: "Tài khoản Quản trị viên (Admin) được bảo vệ tối cao, tuyệt đối không thể xóa.",
       });
     }
-    if (Number(targetUser.bookings_count) >0) {
+    if (Number(targetUser.bookings_count) > 0) {
       return res.status(400).json({
         success: false,
         error: `Không thể xóa khách hàng này vì đang có ${targetUser.bookings_count} đơn đặt lịch. Hãy hủy các đơn chụp trước khi xóa.`,
       });
     }
 
-    await pool.query(`DELETE FROM users WHERE id = ?`, [id]);
+    await pool.query(`DELETE FROM nguoi_dung WHERE ma_nguoi_dung = ?`, [id]);
     return res.json({ success: true, message: "Đã xóa tài khoản khách hàng thành công." });
   } catch (error) {
     console.error("Lỗi deleteCustomer:", error);

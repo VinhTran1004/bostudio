@@ -4,7 +4,7 @@ import { MoveHorizontal, Columns2, SlidersHorizontal } from "lucide-react";
 /**
  * Bộ so sánh Trước / Sau (Before & After Comparison):
  * - Chế độ mặc định ("slider"): Thanh kéo trượt trực tiếp chồng khít 100% điểm ảnh bằng CSS clip-path
- *   (hỗ trợ kéo chuột trên Desktop, vuốt cảm ứng trên Mobile & điều hướng bàn phím).
+ *   (hỗ trợ kéo chuột trên Desktop, vuốt cảm ứng trên Mobile & điều hướng bàn phím mượt mà).
  * - Chế độ phụ ("side"): Đặt song song 2 cột để quan sát tổng thể bố cục.
  */
 export default function BeforeAfterSlider({
@@ -16,8 +16,11 @@ export default function BeforeAfterSlider({
 }) {
   const [viewType, setViewType] = useState("slider"); // "slider" | "side"
   const [position, setPosition] = useState(50);
+  const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef(null);
   const draggingRef = useRef(false);
+
+  const clampPosition = (value) => Math.min(100, Math.max(0, value));
 
   const updateFromClientX = (clientX) => {
     const el = containerRef.current;
@@ -25,11 +28,12 @@ export default function BeforeAfterSlider({
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) return;
     const pct = ((clientX - rect.left) / rect.width) * 100;
-    setPosition(Math.min(100, Math.max(0, pct)));
+    setPosition(clampPosition(pct));
   };
 
   const handlePointerDown = (e) => {
     draggingRef.current = true;
+    setIsDragging(true);
     e.currentTarget.setPointerCapture?.(e.pointerId);
     updateFromClientX(e.clientX);
   };
@@ -41,50 +45,78 @@ export default function BeforeAfterSlider({
 
   const handlePointerUp = () => {
     draggingRef.current = false;
+    setIsDragging(false);
+  };
+
+  const handleKeyDown = (e) => {
+    const step = e.shiftKey ? 1 : 5;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setPosition((prev) => clampPosition(prev - step));
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      setPosition((prev) => clampPosition(prev + step));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setPosition(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setPosition(100);
+    }
   };
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center gap-3">
+    <div className="w-full h-full flex flex-col items-center justify-center gap-3.5">
       {/* Thanh chuyển nhanh chế độ Kéo trượt / Song song 2 cột */}
-      <div className="inline-flex items-center p-1 rounded-full bg-white/10 border border-white/15 shrink-0">
+      <div
+        role="group"
+        aria-label="Chế độ so sánh ảnh"
+        className="inline-flex items-center p-1 rounded-full bg-white/10 border border-white/20 shrink-0"
+      >
         <button
           type="button"
+          aria-pressed={viewType === "slider"}
           onClick={() => setViewType("slider")}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-            viewType === "slider" ? "bg-[#E07A5F] text-white shadow" : "text-white/75 hover:text-white"
+          className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-studio-cream ${
+            viewType === "slider"
+              ? "bg-studio-accent-dark text-white shadow-sm"
+              : "text-white/80 hover:text-white"
           }`}
         >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Kéo trượt Trước / Sau</span>
         </button>
         <button
           type="button"
+          aria-pressed={viewType === "side"}
           onClick={() => setViewType("side")}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-            viewType === "side" ? "bg-[#3E5C3B] text-white shadow" : "text-white/75 hover:text-white"
+          className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-studio-cream ${
+            viewType === "side"
+              ? "bg-studio-dark text-white shadow-sm"
+              : "text-white/80 hover:text-white"
           }`}
         >
-          <Columns2 className="w-3.5 h-3.5" />
+          <Columns2 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Song song 2 cột</span>
         </button>
       </div>
 
       {viewType === "slider" ? (
-        <div className="flex flex-col items-center gap-2 max-w-full">
+        <div className="flex flex-col items-center gap-3 max-w-full">
           <div
             ref={containerRef}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            className="relative inline-block max-h-[70vh] max-w-full rounded-2xl overflow-hidden border border-white/20 shadow-2xl select-none touch-none cursor-ew-resize bg-black/50"
+            className="relative inline-block max-h-[68vh] max-w-full rounded-2xl overflow-hidden border border-white/20 shadow-2xl select-none touch-none cursor-ew-resize bg-black/50"
           >
             {/* Ảnh nền: Bản đã chỉnh sửa (Sau hậu kỳ) định hình khung tỷ lệ chuẩn */}
             <img
               src={afterSrc}
               alt={afterLabel}
               draggable={false}
-              className="block max-h-[70vh] max-w-full w-auto h-auto object-contain select-none pointer-events-none"
+              className="block max-h-[68vh] max-w-full w-auto h-auto object-contain select-none pointer-events-none"
             />
 
             {/* Ảnh phủ trên: Bản gốc (Trước chỉnh sửa) cắt theo thanh kéo bằng clip-path không làm méo ảnh */}
@@ -101,51 +133,65 @@ export default function BeforeAfterSlider({
             )}
 
             {/* Nhãn Trước / Sau */}
-            <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-black/65 backdrop-blur-sm text-white text-[11px] font-semibold border border-white/15 pointer-events-none">
+            <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-black/75 backdrop-blur-sm text-white text-xs font-semibold border border-white/15 pointer-events-none">
               {beforeLabel}
             </span>
-            <span className="absolute top-3 right-3 px-3 py-1 rounded-full bg-[#3E5C3B]/90 backdrop-blur-sm text-white text-[11px] font-semibold border border-white/20 pointer-events-none">
+            <span className="absolute top-3 right-3 px-3 py-1 rounded-full bg-studio-dark/95 backdrop-blur-sm text-white text-xs font-semibold border border-studio-primary-light/30 pointer-events-none">
               {afterLabel}
             </span>
 
-            {/* Đường phân cách dọc & nút nắm kéo */}
+            {/* Đường phân cách dọc & nút nắm kéo hỗ trợ chuột, cảm ứng & bàn phím */}
             <div
               style={{ left: `${position}%` }}
-              className="absolute inset-y-0 -translate-x-1/2 w-0.5 bg-white shadow-[0_0_10px_rgba(0,0,0,0.6)] pointer-events-none flex items-center justify-center"
+              className="absolute inset-y-0 -translate-x-1/2 w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.65)] pointer-events-none flex items-center justify-center"
             >
-              <div className="w-9 h-9 rounded-full bg-white text-[#1E231D] shadow-xl border-2 border-[#3E5C3B] flex items-center justify-center">
-                <MoveHorizontal className="w-4 h-4 text-[#3E5C3B]" />
-              </div>
+              <button
+                type="button"
+                role="slider"
+                tabIndex={0}
+                aria-label="Thanh kéo so sánh ảnh trước và sau chỉnh sửa"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(position)}
+                aria-valuetext={`${Math.round(position)}% ảnh gốc`}
+                onKeyDown={handleKeyDown}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  handlePointerDown(e);
+                }}
+                className={`pointer-events-auto w-11 h-11 rounded-full bg-studio-surface text-studio-dark shadow-xl border-2 border-studio-dark flex items-center justify-center cursor-ew-resize transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-studio-cream ${
+                  isDragging ? "scale-110" : "hover:scale-105"
+                }`}
+              >
+                <MoveHorizontal className="w-5 h-5 text-studio-dark" aria-hidden="true" />
+              </button>
             </div>
-
-            {/* Thanh trượt hỗ trợ bàn phím (Accessibility) */}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round(position)}
-              onChange={(e) => setPosition(Number(e.target.value))}
-              aria-label="Thanh kéo so sánh ảnh trước và sau chỉnh sửa"
-              className="sr-only"
-            />
           </div>
-          <p className="text-[11px] text-white/65">
-            Chạm và kéo sang trái / phải để đối chiếu chi tiết màu sắc và làn da
-          </p>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-white/80">
+            <span>
+              Kéo chuột, vuốt cảm ứng hoặc dùng phím mũi tên trái/phải để đối chiếu
+            </span>
+            <span className="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 font-semibold text-studio-cream tabular-nums">
+              {Math.round(position)}% Trước · {Math.round(100 - position)}% Sau
+            </span>
+          </div>
         </div>
       ) : (
         <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-stretch">
-          <div className="flex flex-col rounded-2xl overflow-hidden bg-white/5 border border-white/15 shadow-xl">
-            <div className="px-4 py-2.5 bg-white/10 border-b border-white/10 flex items-center justify-between">
-              <span className="text-xs font-semibold text-white/90">{beforeLabel}</span>
-              <span className="text-[11px] text-white/60">Bản chụp ban đầu</span>
+          <div className="flex flex-col rounded-2xl overflow-hidden bg-white/5 border border-white/20 shadow-xl">
+            <div className="px-4 py-3 bg-white/10 border-b border-white/10 flex items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-semibold text-white">
+                {beforeLabel}
+              </span>
+              <span className="text-xs text-white/75">Bản chụp ban đầu</span>
             </div>
-            <div className="relative flex-1 flex items-center justify-center p-2 sm:p-3 bg-black/40 overflow-hidden">
+            <div className="relative flex-1 flex items-center justify-center p-2.5 sm:p-3 bg-black/40 overflow-hidden">
               <img
                 src={beforeSrc}
                 alt={beforeLabel}
                 draggable={false}
-                className="max-h-[64vh] max-w-full w-auto h-auto object-contain select-none rounded-lg"
+                className="max-h-[62vh] max-w-full w-auto h-auto object-contain select-none rounded-lg"
               />
               {showWatermark && (
                 <div className="watermark-overlay absolute inset-0 pointer-events-none" />
@@ -153,17 +199,19 @@ export default function BeforeAfterSlider({
             </div>
           </div>
 
-          <div className="flex flex-col rounded-2xl overflow-hidden bg-white/5 border border-[#8B9E7B]/60 shadow-xl">
-            <div className="px-4 py-2.5 bg-[#3E5C3B]/90 border-b border-white/15 flex items-center justify-between">
-              <span className="text-xs font-semibold text-white">{afterLabel}</span>
-              <span className="text-[11px] text-[#FAF9F5]/85">Bản hậu kỳ mới nhất</span>
+          <div className="flex flex-col rounded-2xl overflow-hidden bg-white/5 border border-studio-primary/70 shadow-xl">
+            <div className="px-4 py-3 bg-studio-dark border-b border-white/15 flex items-center justify-between gap-2">
+              <span className="text-xs sm:text-sm font-semibold text-white">
+                {afterLabel}
+              </span>
+              <span className="text-xs text-studio-cream">Bản hậu kỳ mới nhất</span>
             </div>
-            <div className="relative flex-1 flex items-center justify-center p-2 sm:p-3 bg-black/40 overflow-hidden">
+            <div className="relative flex-1 flex items-center justify-center p-2.5 sm:p-3 bg-black/40 overflow-hidden">
               <img
                 src={afterSrc}
                 alt={afterLabel}
                 draggable={false}
-                className="max-h-[64vh] max-w-full w-auto h-auto object-contain select-none rounded-lg"
+                className="max-h-[62vh] max-w-full w-auto h-auto object-contain select-none rounded-lg"
               />
               {showWatermark && (
                 <div className="watermark-overlay absolute inset-0 pointer-events-none" />

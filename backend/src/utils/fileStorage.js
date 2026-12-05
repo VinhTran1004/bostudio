@@ -106,22 +106,22 @@ export async function pruneOrphanStorageFiles(dbPool) {
   };
 
   const [[userRows], [serviceRows], [conceptRows], [photogRows], [photoRows]] = await Promise.all([
-    dbPool.query(`SELECT avatar_url FROM users WHERE avatar_url IS NOT NULL`),
-    dbPool.query(`SELECT image_url FROM services WHERE image_url IS NOT NULL`),
-    dbPool.query(`SELECT image_url FROM concepts WHERE image_url IS NOT NULL`),
-    dbPool.query(`SELECT avatar_url FROM photographers WHERE avatar_url IS NOT NULL`),
-    dbPool.query(`SELECT watermark_url, original_watermark_url, clean_url, final_url FROM photos`),
+    dbPool.query(`SELECT anh_dai_dien FROM nguoi_dung WHERE anh_dai_dien IS NOT NULL`),
+    dbPool.query(`SELECT anh_bia FROM goi_dich_vu WHERE anh_bia IS NOT NULL`),
+    dbPool.query(`SELECT anh_minh_hoa FROM chu_de_chup WHERE anh_minh_hoa IS NOT NULL`),
+    dbPool.query(`SELECT anh_dai_dien FROM nhiep_anh_gia WHERE anh_dai_dien IS NOT NULL`),
+    dbPool.query(`SELECT anh_xem_truoc, anh_goc_xem_truoc, anh_goc_bao_mat, anh_hau_ky_bao_mat FROM anh_trong_bo`),
   ]);
 
-  for (const r of userRows) collectUrl(r.avatar_url);
-  for (const r of serviceRows) collectUrl(r.image_url);
-  for (const r of conceptRows) collectUrl(r.image_url);
-  for (const r of photogRows) collectUrl(r.avatar_url);
+  for (const r of userRows) collectUrl(r.anh_dai_dien);
+  for (const r of serviceRows) collectUrl(r.anh_bia);
+  for (const r of conceptRows) collectUrl(r.anh_minh_hoa);
+  for (const r of photogRows) collectUrl(r.anh_dai_dien);
   for (const p of photoRows) {
-    collectUrl(p.watermark_url);
-    collectUrl(p.original_watermark_url);
-    collectUrl(p.clean_url);
-    collectUrl(p.final_url);
+    collectUrl(p.anh_xem_truoc);
+    collectUrl(p.anh_goc_xem_truoc);
+    collectUrl(p.anh_goc_bao_mat);
+    collectUrl(p.anh_hau_ky_bao_mat);
   }
 
   let removedPublic = 0;

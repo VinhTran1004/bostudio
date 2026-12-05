@@ -9,6 +9,16 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+function buildSslOptions(sslMode = "") {
+  const caCert = process.env.DB_SSL_CA?.trim() || undefined;
+  const explicitlyDisableVerify = String(process.env.DB_SSL_REJECT_UNAUTHORIZED || "").toLowerCase() === "false";
+  const strictVerify = !explicitlyDisableVerify && (Boolean(caCert) || sslMode === "VERIFY_CA" || sslMode === "VERIFY_IDENTITY");
+  return {
+    ...(caCert ? { ca: caCert } : {}),
+    rejectUnauthorized: strictVerify,
+  };
+}
+
 function getPoolConfig() {
   const forceSsl =
     String(process.env.DB_SSL || "").toLowerCase() === "true" ||
@@ -17,15 +27,32 @@ function getPoolConfig() {
   if (process.env.DATABASE_URL) {
     try {
       const parsed = new URL(process.env.DATABASE_URL);
-      const sslMode = (parsed.searchParams.get("ssl-mode") || parsed.searchParams.get("ssl") || "").toUpperCase();
-      const useSsl = forceSsl || sslMode === "REQUIRED" || sslMode === "TRUE" || sslMode === "VERIFY_CA";
+      const rawSslParam = parsed.searchParams.get("ssl") || "";
+      const sslMode = (parsed.searchParams.get("ssl-mode") || rawSslParam).toUpperCase();
+      const isJsonSsl = rawSslParam.trim().startsWith("{");
+      const useSsl =
+        forceSsl ||
+        isJsonSsl ||
+        sslMode === "REQUIRED" ||
+        sslMode === "TRUE" ||
+        sslMode === "VERIFY_CA" ||
+        sslMode === "VERIFY_IDENTITY";
+      let sslOptions = useSsl ? buildSslOptions(sslMode) : undefined;
+      if (isJsonSsl) {
+        try {
+          const jsonSsl = JSON.parse(rawSslParam);
+          sslOptions = { ...sslOptions, ...jsonSsl };
+        } catch {
+          // Giữ nguyên sslOptions mặc định nếu JSON không hợp lệ
+        }
+      }
       return {
         host: parsed.hostname || "localhost",
         port: Number(parsed.port) || 3306,
         user: decodeURIComponent(parsed.username || "root"),
         password: decodeURIComponent(parsed.password || ""),
         database: parsed.pathname.replace(/^\//, "") || "bo_studio_db",
-        ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+        ...(sslOptions ? { ssl: sslOptions } : {}),
       };
     } catch {
       // Fallback sang các biến DB_* riêng lẻ
@@ -38,7 +65,7 @@ function getPoolConfig() {
     user: process.env.DB_USER || "root",
     password: process.env.DB_PASSWORD || "",
     database: process.env.DB_NAME || "bo_studio_db",
-    ...(forceSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+    ...(forceSsl ? { ssl: buildSslOptions() } : {}),
   };
 }
 
@@ -54,9 +81,18 @@ export const pool = mysql.createPool({
   maxIdle: isCloudDb ? 1 : connectionLimit,
   idleTimeout: isCloudDb ? 10_000 : 60_000, // Tự đóng kết nối nhàn rỗi sau 10s trên Cloud DB (Filess.io giới hạn 5 kết nối)
   queueLimit: 0,
-  timezone: "+07:00",        // Đồng bộ múi giờ Việt Nam giữa Node.js và NOW() của MySQL
+  timezone: "+07:00",        // Đồng bộ múi giờ Việt Nam cho driver mysql2
   decimalNumbers: true,      // Trả về số thay vì chuỗi cho cột DECIMAL
   dateStrings: ["DATE"],     // Giữ nguyên chuỗi YYYY-MM-DD cho cột DATE, tránh lệch múi giờ
+});
+
+// Đồng bộ @@session.time_zone = '+07:00' trên mọi kết nối MySQL (bắt buộc cho NOW()/CURDATE() trên Cloud DB UTC)
+pool.on("connection", (conn) => {
+  conn.query("SET time_zone = '+07:00'", (err) => {
+    if (err) {
+      console.warn("[DB Timezone Notice] Không thể đặt SET time_zone = '+07:00':", err.message);
+    }
+  });
 });
 
 /**

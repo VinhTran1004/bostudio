@@ -5,6 +5,7 @@ import { getPhotographers, getPhotographerLeaves } from "../controllers/photogra
 import { getPublicReviews } from "../controllers/review.controller.js";
 import { submitConsultation } from "../controllers/consultation.controller.js";
 import { consultationRateLimiter } from "../middlewares/security.middleware.js";
+import { optionalAuth } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
@@ -15,7 +16,7 @@ router.get("/concepts", getConcepts);
 router.get("/concepts/:id", getConceptById);
 
 router.get("/photographers", getPhotographers);
-router.get("/photographers/leaves", getPhotographerLeaves);
+router.get("/photographers/leaves", optionalAuth, getPhotographerLeaves);
 
 router.get("/reviews", getPublicReviews);
 router.post("/consultations", consultationRateLimiter, submitConsultation);

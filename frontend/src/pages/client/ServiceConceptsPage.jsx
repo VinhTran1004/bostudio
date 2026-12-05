@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { MapPin, Home, Calendar, ArrowLeft, Layers, Sparkles, Clock, Check, Sun, Sliders, RefreshCw } from "lucide-react";
+import {
+  MapPin,
+  Home,
+  Calendar,
+  ArrowLeft,
+  ArrowRight,
+  Layers,
+  Sparkles,
+  Clock,
+  Check,
+  Sun,
+  Sliders,
+  RefreshCw,
+} from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { formatVND, calculateDeposit } from "../../utils/format";
 import { serviceUrl, conceptUrl, bookingUrl } from "../../utils/routes";
@@ -29,17 +42,17 @@ export default function ServiceConceptsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F4F1EA] py-12">
+      <div className="min-h-screen bg-studio-bg py-12" aria-busy="true" aria-label="Đang tải danh sách concept">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 animate-pulse space-y-8">
-          <div className="h-4 w-72 bg-[#E5E0D5] rounded" />
-          <div className="h-12 w-1/2 bg-[#E5E0D5] rounded" />
+          <div className="h-4 w-72 bg-studio-cream rounded" />
+          <div className="h-12 w-1/2 bg-studio-cream rounded" />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="bg-white rounded-2xl overflow-hidden border border-[#DDD8CC]">
-                <div className="aspect-[4/5] bg-[#E5E0D5]" />
+              <div key={i} className="bg-studio-surface rounded-3xl overflow-hidden border border-studio-border">
+                <div className="aspect-[4/5] bg-studio-cream-soft" />
                 <div className="p-5 space-y-3">
-                  <div className="h-6 w-2/3 bg-[#E5E0D5] rounded" />
-                  <div className="h-4 w-full bg-[#E5E0D5] rounded" />
+                  <div className="h-6 w-2/3 bg-studio-cream rounded" />
+                  <div className="h-4 w-full bg-studio-cream-soft rounded" />
                 </div>
               </div>
             ))}
@@ -51,11 +64,14 @@ export default function ServiceConceptsPage() {
 
   if (!service) {
     return (
-      <div className="min-h-[60vh] bg-[#F4F1EA] flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <p className="text-base text-[#4F564D]">Không tìm thấy gói dịch vụ bạn yêu cầu.</p>
+      <div className="min-h-[60vh] bg-studio-bg flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-studio-cream text-studio-dark flex items-center justify-center">
+          <Layers className="w-7 h-7" aria-hidden="true" />
+        </div>
+        <p className="text-base text-studio-muted">Không tìm thấy gói dịch vụ bạn yêu cầu.</p>
         <Link
           to="/dich-vu"
-          className="px-6 py-2.5 rounded-full bg-[#3E5C3B] text-white text-sm font-semibold"
+          className="inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 rounded-full bg-studio-dark hover:bg-studio-primary-hover text-white text-sm font-semibold transition-colors"
         >
           Quay lại danh sách dịch vụ
         </Link>
@@ -72,69 +88,72 @@ export default function ServiceConceptsPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#F4F1EA]">
+    <div className="min-h-screen bg-studio-bg text-studio-text">
       {/* Phần đầu trang: Breadcrumb 3 cấp + Tóm tắt gói cha + Bộ lọc */}
-      <section className="bg-[#FAF9F5] border-b border-[#DDD8CC]">
+      <section className="bg-studio-cream border-b border-studio-border">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
             <div className="lg:col-span-7 space-y-3 animate-fade-in-up">
               <Link
                 to={serviceUrl(service)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-[#3E5C3B] hover:text-[#E07A5F] transition-colors"
+                className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold uppercase tracking-[0.16em] text-studio-dark hover:text-studio-accent-dark transition-colors"
               >
-                <ArrowLeft className="w-3.5 h-3.5" />
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Quay lại chi tiết gói {service.name}</span>
               </Link>
-              <h1
-                className="text-3xl sm:text-4xl lg:text-[48px] font-bold text-[#1E231D] leading-[1.1]"
-                style={{ fontFamily: "'Playfair Display', serif" }}
-              >
+              <h1 className="font-serif text-3xl sm:text-4xl lg:text-[48px] font-bold text-studio-text leading-[1.1]">
                 Danh Sách Concept{" "}
-                <span className="text-[#3E5C3B] italic font-normal">{service.name}</span>
+                <span className="text-studio-dark italic font-normal">{service.name}</span>
               </h1>
-              <p className="text-sm sm:text-base text-[#4F564D] leading-relaxed max-w-2xl">
+              <p className="text-sm sm:text-base text-studio-muted leading-relaxed max-w-2xl">
                 Chọn một concept bên dưới để xem chi tiết bối cảnh, ánh sáng, gợi ý trang phục và bộ ảnh mẫu riêng biệt của từng concept.
               </p>
             </div>
 
             {/* Tóm tắt thông số gói cha & lọc không gian */}
-            <div className="lg:col-span-5 space-y-4 pt-4 lg:pt-0 border-t lg:border-t-0 border-[#DDD8CC]">
-              <div className="p-4 rounded-2xl bg-white border border-[#DDD8CC] flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="lg:col-span-5 space-y-4 pt-4 lg:pt-0 border-t lg:border-t-0 border-studio-border">
+              <div className="p-4 rounded-2xl bg-studio-surface border border-studio-border flex flex-wrap items-center justify-between gap-3 text-xs shadow-xs">
                 <div>
-                  <span className="text-[#8C9488] block">Giá gói cơ bản</span>
-                  <span className="text-base font-bold text-[#E07A5F]">{formatVND(service.basePrice)}</span>
+                  <span className="text-studio-muted block">Giá gói cơ bản</span>
+                  <span className="text-base font-bold text-studio-accent-dark tabular-nums">
+                    {formatVND(service.basePrice)}
+                  </span>
                 </div>
-                <div className="flex items-center gap-3 text-[#4F564D]">
+                <div className="flex items-center gap-3 text-studio-muted">
                   <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-[#3E5C3B]" />
+                    <Clock className="w-3.5 h-3.5 text-studio-dark" aria-hidden="true" />
                     <span>{service.duration}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[#3E5C3B] font-semibold">
-                    <Sparkles className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1 text-studio-dark font-semibold">
+                    <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>{service.includedRetouchCount ?? 10} ảnh chỉnh sửa</span>
                   </span>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc concept theo không gian">
                 {[
                   { id: "ALL", label: `Tất cả (${allConcepts.length})` },
                   { id: "STUDIO", label: "Tại Studio" },
                   { id: "OUTDOOR", label: "Ngoại cảnh" },
-                ].map((loc) => (
-                  <button
-                    key={loc.id}
-                    type="button"
-                    onClick={() => setLocationFilter(loc.id)}
-                    className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                      locationFilter === loc.id
-                        ? "bg-[#3E5C3B] text-white shadow-sm"
-                        : "bg-white border border-[#DDD8CC] text-[#4F564D] hover:border-[#8B9E7B]"
-                    }`}
-                  >
-                    {loc.label}
-                  </button>
-                ))}
+                ].map((loc) => {
+                  const active = locationFilter === loc.id;
+                  return (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      onClick={() => setLocationFilter(loc.id)}
+                      aria-pressed={active}
+                      className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                        active
+                          ? "bg-studio-dark text-white shadow-xs"
+                          : "bg-studio-surface border border-studio-border text-studio-text hover:border-studio-primary"
+                      }`}
+                    >
+                      {loc.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -144,9 +163,11 @@ export default function ServiceConceptsPage() {
       {/* Lưới Danh sách Concept thuộc gói */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
         {filteredConcepts.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 border border-[#DDD8CC] text-center space-y-4">
-            <Layers className="w-8 h-8 text-[#8B9E7B] mx-auto" />
-            <p className="text-sm text-[#4F564D]">
+          <div className="bg-studio-surface rounded-3xl p-12 border border-studio-border text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-studio-cream text-studio-dark flex items-center justify-center mx-auto">
+              <Layers className="w-7 h-7" aria-hidden="true" />
+            </div>
+            <p className="text-sm text-studio-muted max-w-md mx-auto">
               {allConcepts.length === 0
                 ? "Gói dịch vụ này hiện chưa có concept cố định — bạn có thể đặt lịch tự do để nhân viên tư vấn ý tưởng riêng."
                 : "Không có concept nào thuộc bộ lọc địa điểm này."}
@@ -156,22 +177,22 @@ export default function ServiceConceptsPage() {
                 <button
                   type="button"
                   onClick={() => setLocationFilter("ALL")}
-                  className="px-5 py-2.5 rounded-full border border-[#3E5C3B] text-[#3E5C3B] hover:bg-[#3E5C3B] hover:text-white text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-full border border-studio-dark text-studio-dark hover:bg-studio-dark hover:text-white text-xs font-semibold cursor-pointer transition-colors"
                 >
                   Xem tất cả concept của gói
                 </button>
               )}
               <Link
                 to={`/dat-lich?serviceId=${service.id}`}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E07A5F] hover:bg-[#C8644A] text-white text-xs font-semibold"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 py-2.5 rounded-full bg-studio-accent-dark hover:bg-studio-accent text-white text-xs font-semibold transition-colors"
               >
-                <Calendar className="w-3.5 h-3.5" />
+                <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Đặt lịch gói này</span>
               </Link>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {filteredConcepts.map((concept) => {
               const outdoor = isOutdoorLocation(concept.location);
               const totalWithConcept = Number(service.basePrice || 0) + Number(concept.extraPrice || 0);
@@ -179,74 +200,75 @@ export default function ServiceConceptsPage() {
               return (
                 <article
                   key={concept.id}
-                  className="group bg-white rounded-2xl overflow-hidden border border-[#DDD8CC] hover:-translate-y-0.5 transition-all duration-200 flex flex-col"
+                  className="group bg-studio-surface rounded-3xl overflow-hidden border border-studio-border shadow-xs hover:shadow-md hover:border-studio-primary hover:-translate-y-0.5 transition-all duration-300 flex flex-col"
                 >
                   <Link
                     to={conceptUrl(concept, service.slug)}
-                    className="relative aspect-[4/5] bg-[#FAF9F5] overflow-hidden shrink-0 block"
+                    className="relative aspect-[4/3] bg-studio-cream-soft overflow-hidden shrink-0 block"
                   >
                     <img
                       src={concept.imageUrl}
                       alt={concept.name}
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                      className="absolute inset-0 w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
                       loading="lazy"
                     />
                     <span
-                      className={`absolute top-3.5 left-3.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border backdrop-blur-sm ${
+                      className={`absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border backdrop-blur-sm shadow-xs ${
                         outdoor
-                          ? "bg-[#E07A5F]/90 text-white border-[#E07A5F]"
-                          : "bg-[#FAF9F5]/95 text-[#3E5C3B] border-[#DDD8CC]"
+                          ? "bg-studio-accent-dark text-white border-studio-accent-dark"
+                          : "bg-studio-cream/95 text-studio-dark border-studio-border"
                       }`}
                     >
-                      {outdoor ? <MapPin className="w-3 h-3" /> : <Home className="w-3 h-3" />}
+                      {outdoor ? (
+                        <MapPin className="w-3 h-3" aria-hidden="true" />
+                      ) : (
+                        <Home className="w-3 h-3" aria-hidden="true" />
+                      )}
                       <span>{outdoor ? "Ngoại cảnh" : "Tại Studio"}</span>
                     </span>
                   </Link>
 
-                  <div className="p-6 flex-1 flex flex-col">
+                  <div className="p-4 sm:p-5 flex-1 flex flex-col">
                     <Link to={conceptUrl(concept, service.slug)}>
-                      <h2
-                        className="text-2xl font-bold text-[#1E231D] group-hover:text-[#3E5C3B] transition-colors leading-snug"
-                        style={{ fontFamily: "'Playfair Display', serif" }}
-                      >
+                      <h2 className="font-serif text-lg xl:text-xl font-bold text-studio-text group-hover:text-studio-dark transition-colors leading-snug line-clamp-2">
                         {concept.name}
                       </h2>
                     </Link>
 
-                    <p className="text-xs text-[#3E5C3B] font-medium mt-1.5 inline-flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#8B9E7B] shrink-0" />
-                      <span>{concept.location}</span>
+                    <p className="text-xs text-studio-dark font-medium mt-1.5 inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-studio-primary shrink-0" aria-hidden="true" />
+                      <span className="truncate">{concept.location}</span>
                     </p>
 
-                    <p className="text-sm text-[#4F564D] mt-3 line-clamp-3 flex-1 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-studio-muted mt-2.5 line-clamp-2 flex-1 leading-relaxed">
                       {concept.description}
                     </p>
 
-                    <div className="mt-5 pt-4 border-t border-[#DDD8CC] space-y-3">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#8C9488]">
+                    <div className="mt-4 pt-3.5 border-t border-studio-border space-y-3">
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="text-studio-muted truncate">
                           Phụ thu:{" "}
-                          <strong className="text-[#E07A5F]">
+                          <strong className="text-studio-accent-dark tabular-nums">
                             {concept.extraPrice > 0 ? `+${formatVND(concept.extraPrice)}` : "Miễn phí"}
                           </strong>
                         </span>
-                        <span className="text-[#4F564D]">
-                          Tổng dự kiến: <strong className="text-[#1E231D]">{formatVND(totalWithConcept)}</strong>
+                        <span className="font-bold text-studio-text tabular-nums whitespace-nowrap">
+                          {formatVND(totalWithConcept)}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2">
                         <Link
                           to={conceptUrl(concept, service.slug)}
-                          className="flex-1 text-center px-4 py-2.5 rounded-full border border-[#3E5C3B] text-[#3E5C3B] hover:bg-[#3E5C3B] hover:text-white text-xs font-semibold whitespace-nowrap transition-colors"
+                          className="flex-1 inline-flex items-center justify-center min-h-[40px] px-3 py-2 rounded-full border border-studio-dark text-studio-dark hover:bg-studio-dark hover:text-white text-xs font-semibold whitespace-nowrap transition-colors"
                         >
-                          Xem chi tiết concept
+                          Chi tiết
                         </Link>
                         <Link
                           to={bookingUrl({ service, concept })}
-                          className="inline-flex items-center justify-center gap-1 px-4 py-2.5 rounded-full bg-[#E07A5F] hover:bg-[#C8644A] text-white text-xs font-semibold whitespace-nowrap transition-colors"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-full bg-studio-dark hover:bg-studio-primary-hover text-white text-xs font-semibold whitespace-nowrap transition-colors"
                         >
-                          <Calendar className="w-3.5 h-3.5" />
+                          <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           <span>Đặt ngay</span>
                         </Link>
                       </div>
@@ -260,83 +282,70 @@ export default function ServiceConceptsPage() {
       </section>
 
       {/* Section 1: So sánh nhanh chụp Tại Studio vs Ngoại cảnh */}
-      <section className="bg-[#3E5C3B] text-white py-16 lg:py-20">
+      <section className="bg-studio-dark text-white py-16 lg:py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8CABA] mb-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-studio-primary-light mb-2">
                 Gợi Ý Lựa Chọn Bối Cảnh
               </p>
-              <h2
-                className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white"
-                style={{ fontFamily: "'Playfair Display', serif" }}
-              >
+              <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-white">
                 Nên Chọn Concept Tại Studio Hay Ngoại Cảnh?
               </h2>
             </div>
-            <p className="text-xs sm:text-sm text-[#FAF9F5]/80 max-w-md">
+            <p className="text-xs sm:text-sm text-studio-cream/90 max-w-md">
               Tùy vào phong cách bạn yêu thích và thời điểm chụp, mỗi không gian đều mang lại chất lượng ánh sáng và cảm xúc riêng.
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-6 sm:p-8 rounded-2xl bg-white/10 border border-white/15 space-y-4">
+            <div className="p-6 sm:p-8 rounded-3xl bg-white/10 border border-white/15 space-y-4">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-xl bg-[#FAF9F5] text-[#3E5C3B] flex items-center justify-center shrink-0">
-                  <Home className="w-5 h-5" />
+                <span className="w-11 h-11 rounded-xl bg-studio-cream text-studio-dark flex items-center justify-center shrink-0">
+                  <Home className="w-5 h-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <h3
-                    className="text-xl font-bold text-white"
-                    style={{ fontFamily: "'Playfair Display', serif" }}
-                  >
-                    Concept Tại Bơ Studio
-                  </h3>
-                  <p className="text-xs text-[#B8CABA]">3 phòng chụp độc lập · Set up linh hoạt</p>
+                  <h3 className="font-serif text-xl font-bold text-white">Concept Tại Bơ Studio</h3>
+                  <p className="text-xs text-studio-primary-light">3 phòng chụp độc lập · Set up linh hoạt</p>
                 </div>
               </div>
-              <ul className="space-y-2.5 text-sm text-[#FAF9F5]/90">
+              <ul className="space-y-2.5 text-sm text-studio-cream/95">
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-[#B8CABA] shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-studio-primary-light shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Chủ động 100% ánh sáng và nhiệt độ điều hòa, không bị ảnh hưởng bởi nắng gắt hay mưa.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-[#B8CABA] shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-studio-primary-light shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Không gian kín đáo, có phòng thay đồ và gương đèn riêng — thoải mái cho người lần đầu chụp.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-[#B8CABA] shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-studio-primary-light shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Không tốn thời gian di chuyển, dễ thay đổi 2 – 3 bộ trang phục ngay trong ca chụp.</span>
                 </li>
               </ul>
             </div>
 
-            <div className="p-6 sm:p-8 rounded-2xl bg-white/10 border border-white/15 space-y-4">
+            <div className="p-6 sm:p-8 rounded-3xl bg-white/10 border border-white/15 space-y-4">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-xl bg-[#E07A5F] text-white flex items-center justify-center shrink-0">
-                  <Sun className="w-5 h-5" />
+                <span className="w-11 h-11 rounded-xl bg-studio-accent-dark text-white flex items-center justify-center shrink-0">
+                  <Sun className="w-5 h-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <h3
-                    className="text-xl font-bold text-white"
-                    style={{ fontFamily: "'Playfair Display', serif" }}
-                  >
-                    Concept Ngoại Cảnh Hà Nội
-                  </h3>
-                  <p className="text-xs text-[#B8CABA]">Phố Cổ · Hồ Tây · Công viên &amp; Vườn hoa</p>
+                  <h3 className="font-serif text-xl font-bold text-white">Concept Ngoại Cảnh Hà Nội</h3>
+                  <p className="text-xs text-studio-primary-light">Phố Cổ · Hồ Tây · Công viên &amp; Vườn hoa</p>
                 </div>
               </div>
-              <ul className="space-y-2.5 text-sm text-[#FAF9F5]/90">
+              <ul className="space-y-2.5 text-sm text-studio-cream/95">
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-[#E07A5F] shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-studio-primary-light shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Không gian mở tự nhiên giàu chiều sâu, đặc biệt đẹp vào nắng sớm (08:30) hoặc hoàng hôn (15:30).</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-[#E07A5F] shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-studio-primary-light shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Dễ bắt những khoảnh khắc dạo bước, tương tác tự nhiên cho cặp đôi, áo dài và nhóm bạn.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-[#E07A5F] shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 text-studio-primary-light shrink-0 mt-0.5" aria-hidden="true" />
                   <span>Linh hoạt dời lịch miễn phí hoặc chuyển vào phòng Studio nếu thời tiết mưa lớn đột xuất.</span>
                 </li>
               </ul>
@@ -348,20 +357,17 @@ export default function ServiceConceptsPage() {
       {/* Section 2: Bảng đối chiếu tổng chi phí theo từng Concept */}
       {allConcepts.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-          <div className="bg-white rounded-2xl border border-[#DDD8CC] overflow-hidden">
-            <div className="p-6 sm:p-8 border-b border-[#DDD8CC] flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="bg-studio-surface rounded-3xl border border-studio-border overflow-hidden shadow-xs">
+            <div className="p-6 sm:p-8 border-b border-studio-border flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8B9E7B] mb-1.5">
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-studio-dark mb-1.5">
                   Chi Phí Minh Bạch
                 </p>
-                <h2
-                  className="text-2xl sm:text-3xl font-bold text-[#1E231D]"
-                  style={{ fontFamily: "'Playfair Display', serif" }}
-                >
+                <h2 className="font-serif text-2xl sm:text-3xl font-bold text-studio-text">
                   Bảng Tính Nhanh Chi Phí Từng Concept
                 </h2>
               </div>
-              <p className="text-xs text-[#4F564D]">
+              <p className="text-xs sm:text-sm text-studio-muted">
                 Đã cộng sẵn giá gói cơ bản ({formatVND(service.basePrice)}) + phụ thu từng concept.
               </p>
             </div>
@@ -369,7 +375,7 @@ export default function ServiceConceptsPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[700px]">
                 <thead>
-                  <tr className="bg-[#FAF9F5] border-b border-[#DDD8CC] text-[11px] uppercase tracking-wider text-[#4F564D]">
+                  <tr className="bg-studio-cream-soft border-b border-studio-border text-xs uppercase tracking-wider text-studio-dark">
                     <th className="py-4 px-6 font-semibold">Tên Concept</th>
                     <th className="py-4 px-4 font-semibold">Địa điểm</th>
                     <th className="py-4 px-4 font-semibold">Phụ thu Concept</th>
@@ -378,32 +384,35 @@ export default function ServiceConceptsPage() {
                     <th className="py-4 px-6 text-right font-semibold">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DDD8CC]/70 text-sm">
+                <tbody className="divide-y divide-studio-border/80 text-sm">
                   {allConcepts.map((c) => {
                     const total = Number(service.basePrice || 0) + Number(c.extraPrice || 0);
                     const deposit = calculateDeposit(total);
                     return (
-                      <tr key={c.id} className="hover:bg-[#FAF9F5]/80 transition-colors">
+                      <tr key={c.id} className="hover:bg-studio-cream-soft/60 transition-colors">
                         <td className="py-4 px-6">
                           <Link
                             to={conceptUrl(c, service.slug)}
-                            className="font-bold text-[#1E231D] hover:text-[#3E5C3B]"
+                            className="font-bold text-studio-text hover:text-studio-dark transition-colors"
                           >
                             {c.name}
                           </Link>
                         </td>
-                        <td className="py-4 px-4 text-xs text-[#4F564D]">{c.location}</td>
-                        <td className="py-4 px-4 text-xs font-semibold text-[#E07A5F]">
+                        <td className="py-4 px-4 text-xs text-studio-muted">{c.location}</td>
+                        <td className="py-4 px-4 text-xs font-semibold text-studio-accent-dark tabular-nums">
                           {c.extraPrice > 0 ? `+${formatVND(c.extraPrice)}` : "Miễn phí"}
                         </td>
-                        <td className="py-4 px-4 font-bold text-[#1E231D]">{formatVND(total)}</td>
-                        <td className="py-4 px-4 text-xs font-semibold text-[#3E5C3B]">{formatVND(deposit)}</td>
+                        <td className="py-4 px-4 font-bold text-studio-text tabular-nums">{formatVND(total)}</td>
+                        <td className="py-4 px-4 text-xs font-semibold text-studio-dark tabular-nums">
+                          {formatVND(deposit)}
+                        </td>
                         <td className="py-4 px-6 text-right">
                           <Link
                             to={bookingUrl({ service, concept: c })}
-                            className="inline-flex items-center px-4 py-1.5 rounded-full bg-[#3E5C3B] hover:bg-[#2F462D] text-white text-xs font-semibold transition-colors"
+                            className="inline-flex items-center justify-center gap-1 min-h-[40px] px-4 py-2 rounded-full bg-studio-dark hover:bg-studio-primary-hover text-white text-xs font-semibold transition-colors"
                           >
-                            Chọn concept
+                            <span>Chọn concept</span>
+                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                           </Link>
                         </td>
                       </tr>
@@ -419,30 +428,30 @@ export default function ServiceConceptsPage() {
       {/* Section 3: Quyền lợi tùy biến & linh hoạt đổi Concept */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 lg:pb-20">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl p-6 border border-[#DDD8CC] space-y-2.5">
-            <span className="w-10 h-10 rounded-xl bg-[#F4F1EA] border border-[#DDD8CC] text-[#3E5C3B] flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
+          <div className="bg-studio-surface rounded-2xl p-6 border border-studio-border space-y-2.5">
+            <span className="w-11 h-11 rounded-xl bg-studio-cream border border-studio-border text-studio-dark flex items-center justify-center">
+              <Sparkles className="w-5 h-5" aria-hidden="true" />
             </span>
-            <h3 className="text-base font-bold text-[#1E231D]">Đạo cụ cơ bản miễn phí</h3>
-            <p className="text-xs sm:text-sm text-[#4F564D] leading-relaxed">
+            <h3 className="text-base font-bold text-studio-text">Đạo cụ cơ bản miễn phí</h3>
+            <p className="text-xs sm:text-sm text-studio-muted leading-relaxed">
               Hoa khô, ghế gỗ, phông giấy nhiều màu, gương đứng và phụ kiện tối giản tại Studio đều sẵn sàng phục vụ miễn phí cho concept bạn chọn.
             </p>
           </div>
-          <div className="bg-white rounded-2xl p-6 border border-[#DDD8CC] space-y-2.5">
-            <span className="w-10 h-10 rounded-xl bg-[#F4F1EA] border border-[#DDD8CC] text-[#3E5C3B] flex items-center justify-center">
-              <Sliders className="w-5 h-5" />
+          <div className="bg-studio-surface rounded-2xl p-6 border border-studio-border space-y-2.5">
+            <span className="w-11 h-11 rounded-xl bg-studio-cream border border-studio-border text-studio-dark flex items-center justify-center">
+              <Sliders className="w-5 h-5" aria-hidden="true" />
             </span>
-            <h3 className="text-base font-bold text-[#1E231D]">Tùy biến tone màu theo gu</h3>
-            <p className="text-xs sm:text-sm text-[#4F564D] leading-relaxed">
+            <h3 className="text-base font-bold text-studio-text">Tùy biến tone màu theo gu</h3>
+            <p className="text-xs sm:text-sm text-studio-muted leading-relaxed">
               Bạn có thể gửi ảnh mẫu hoặc ghi chú mong muốn màu ảnh (trong trẻo, film ấm, tối giản) để nhiếp ảnh gia tinh chỉnh ánh sáng phù hợp.
             </p>
           </div>
-          <div className="bg-white rounded-2xl p-6 border border-[#DDD8CC] space-y-2.5">
-            <span className="w-10 h-10 rounded-xl bg-[#F4F1EA] border border-[#DDD8CC] text-[#3E5C3B] flex items-center justify-center">
-              <RefreshCw className="w-5 h-5" />
+          <div className="bg-studio-surface rounded-2xl p-6 border border-studio-border space-y-2.5">
+            <span className="w-11 h-11 rounded-xl bg-studio-cream border border-studio-border text-studio-dark flex items-center justify-center">
+              <RefreshCw className="w-5 h-5" aria-hidden="true" />
             </span>
-            <h3 className="text-base font-bold text-[#1E231D]">Linh hoạt đổi Concept trước 24h</h3>
-            <p className="text-xs sm:text-sm text-[#4F564D] leading-relaxed">
+            <h3 className="text-base font-bold text-studio-text">Linh hoạt đổi Concept trước 24h</h3>
+            <p className="text-xs sm:text-sm text-studio-muted leading-relaxed">
               Nếu bạn đổi ý muốn chụp concept khác cùng gói trước giờ chụp 24 giờ, chỉ cần nhắn nhân viên để cập nhật bối cảnh phòng chụp kịp thời.
             </p>
           </div>

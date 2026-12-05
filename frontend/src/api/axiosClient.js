@@ -34,6 +34,7 @@ axiosClient.interceptors.response.use(
       if (currentPath !== "/dang-nhap" && currentPath !== "/dang-ky") {
         localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
+        window.dispatchEvent(new Event("bo:auth-expired"));
       }
     }
     return Promise.reject(error);

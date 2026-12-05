@@ -1,8 +1,6 @@
 /**
  * @file backend/src/controllers/photographerPortal.controller.js
  * @description RESTful API dành riêng cho Cổng Nhiếp Ảnh Gia (vai trò PHOTOGRAPHER).
- * Mọi thao tác đều bị khóa chặt trong phạm vi `photographer_id = req.photographer.id` (chống IDOR).
- * Tuyệt đối KHÔNG cấp quyền duyệt cọc, quyết toán 100%, hủy đơn hay bàn giao mở khóa HQ.
  */
 
 import { v4 as uuidv4 } from "uuid";
@@ -10,27 +8,30 @@ import { pool, withScheduleLock } from "../config/db.js";
 import { autoCancelExpiredBookings } from "../utils/scheduling.js";
 import { emitNotification, recordAuditLog } from "../utils/realtime.js";
 
-/**
- * Middleware chống IDOR: Xác nhận Album thuộc về đúng Nhiếp ảnh gia đang đăng nhập.
- */
 export async function ensurePhotographerOwnsAlbum(req, res, next) {
   try {
     const albumId = req.params.albumId || req.params.id;
     const [rows] = await pool.query(
-      `SELECT a.id, b.photographer_id
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.ma_bo_anh, b.ma_nhiep_anh_gia, b.trang_thai AS booking_status
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
     if (!album) {
       return res.status(404).json({ success: false, error: "Album không tồn tại." });
     }
-    if (album.photographer_id !== req.photographer.id) {
+    if (album.ma_nhiep_anh_gia !== req.photographer.id) {
       return res.status(403).json({
         success: false,
         error: "Từ chối truy cập: Bạn chỉ có quyền thao tác trên bộ ảnh thuộc ca chụp được giao cho mình.",
+      });
+    }
+    if (req.method !== "GET" && ["CHO_XAC_NHAN", "DA_HUY"].includes(album.booking_status)) {
+      return res.status(400).json({
+        success: false,
+        error: `Không thể thao tác ghi trên bộ ảnh khi đơn đặt lịch đang ở trạng thái "${album.booking_status}".`,
       });
     }
     return next();
@@ -40,32 +41,28 @@ export async function ensurePhotographerOwnsAlbum(req, res, next) {
   }
 }
 
-/**
- * GET /api/photographer/bookings
- * Chỉ trả về các ca chụp được phân công cho chính nhiếp ảnh gia (ẩn thao tác tài chính).
- */
 export async function getMyAssignedBookings(req, res) {
   try {
     await autoCancelExpiredBookings();
 
     const [rows] = await pool.query(
-      `SELECT b.id, b.booking_date, b.time_slot, b.status, b.client_note, b.created_at,
-        u.full_name AS customer_name, u.phone AS customer_phone,
-        s.name AS service_name,
-        c.name AS concept_name, c.location AS concept_location,
-        a.id AS album_id, a.status AS album_status
-       FROM bookings b
-       INNER JOIN users u ON u.id = b.user_id
-       INNER JOIN services s ON s.id = b.service_id
-       LEFT JOIN concepts c ON c.id = b.concept_id
-       LEFT JOIN albums a ON a.booking_id = b.id
-       WHERE b.photographer_id = ?
-       ORDER BY b.booking_date DESC, b.time_slot ASC`,
+      `SELECT b.ma_don_dat_lich, b.ngay_chup, b.khung_gio, b.trang_thai, b.ghi_chu_khach, b.ngay_tao,
+        u.ho_ten AS customer_name, u.so_dien_thoai AS customer_phone,
+        s.ten_goi AS service_name,
+        c.ten_chu_de AS concept_name, c.dia_diem AS concept_location,
+        a.ma_bo_anh AS album_id, a.trang_thai AS album_status
+       FROM don_dat_lich b
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       LEFT JOIN chu_de_chup c ON c.ma_chu_de_chup = b.ma_chu_de_chup
+       LEFT JOIN bo_anh a ON a.ma_don_dat_lich = b.ma_don_dat_lich
+       WHERE b.ma_nhiep_anh_gia = ?
+       ORDER BY b.ngay_chup DESC, b.khung_gio ASC`,
       [req.photographer.id]
     );
 
     const data = rows.map((b) => ({
-      id: b.id,
+      id: b.ma_don_dat_lich,
       customerName: b.customer_name,
       customerPhone: b.customer_phone,
       serviceName: b.service_name,
@@ -73,14 +70,14 @@ export async function getMyAssignedBookings(req, res) {
       conceptLocation: b.concept_location || null,
       photographerId: req.photographer.id,
       photographerName: req.photographer.fullName,
-      bookingDate: b.booking_date,
-      timeSlot: b.time_slot,
-      status: b.status,
-      clientNote: b.client_note,
+      bookingDate: b.ngay_chup,
+      timeSlot: b.khung_gio,
+      status: b.trang_thai,
+      clientNote: b.ghi_chu_khach,
       hasAlbum: Boolean(b.album_id),
       albumId: b.album_id || null,
       albumStatus: b.album_status || null,
-      createdAt: b.created_at,
+      createdAt: b.ngay_tao,
     }));
 
     return res.json({ success: true, data });
@@ -90,12 +87,6 @@ export async function getMyAssignedBookings(req, res) {
   }
 }
 
-/**
- * PATCH /api/photographer/bookings/:id/status
- * Nhiếp ảnh gia CHỈ được phép cập nhật tiến độ tác nghiệp:
- * - DA_COC -> DANG_CHUP (Bắt đầu chụp)
- * - DANG_CHUP -> CHO_DUYET_ANH (Chụp xong)
- */
 export async function updateMyBookingProgress(req, res) {
   try {
     const { id } = req.params;
@@ -107,34 +98,34 @@ export async function updateMyBookingProgress(req, res) {
     };
 
     const [rows] = await pool.query(
-      `SELECT b.id, b.photographer_id, b.status, a.id AS album_id
-       FROM bookings b
-       LEFT JOIN albums a ON a.booking_id = b.id
-       WHERE b.id = ? LIMIT 1`,
+      `SELECT b.ma_don_dat_lich, b.ma_nhiep_anh_gia, b.trang_thai, a.ma_bo_anh AS album_id
+       FROM don_dat_lich b
+       LEFT JOIN bo_anh a ON a.ma_don_dat_lich = b.ma_don_dat_lich
+       WHERE b.ma_don_dat_lich = ? LIMIT 1`,
       [id]
     );
     const booking = rows[0];
     if (!booking) {
       return res.status(404).json({ success: false, error: "Không tìm thấy ca chụp." });
     }
-    if (booking.photographer_id !== req.photographer.id) {
+    if (booking.ma_nhiep_anh_gia !== req.photographer.id) {
       return res.status(403).json({
         success: false,
         error: "Từ chối truy cập: Bạn không phụ trách ca chụp này.",
       });
     }
 
-    const allowedNext = ALLOWED_PHOTOGRAPHER_TRANSITIONS[booking.status] || [];
+    const allowedNext = ALLOWED_PHOTOGRAPHER_TRANSITIONS[booking.trang_thai] || [];
     if (!allowedNext.includes(newStatus)) {
       return res.status(403).json({
         success: false,
-        error: `Nhiếp ảnh gia không được phép chuyển trạng thái từ "${booking.status}" sang "${newStatus}".`,
+        error: `Nhiếp ảnh gia không được phép chuyển trạng thái từ "${booking.trang_thai}" sang "${newStatus}".`,
       });
     }
 
     if (newStatus === "CHO_DUYET_ANH") {
       const [photoCountRows] = booking.album_id
-        ? await pool.query(`SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ?`, [booking.album_id])
+        ? await pool.query(`SELECT COUNT(*) AS cnt FROM anh_trong_bo WHERE ma_bo_anh = ?`, [booking.album_id])
         : [[{ cnt: 0 }]];
       if (Number(photoCountRows[0]?.cnt || 0) === 0) {
         return res.status(400).json({
@@ -145,7 +136,7 @@ export async function updateMyBookingProgress(req, res) {
       }
     }
 
-    await pool.query(`UPDATE bookings SET status = ? WHERE id = ?`, [newStatus, id]);
+    await pool.query(`UPDATE don_dat_lich SET trang_thai = ? WHERE ma_don_dat_lich = ?`, [newStatus, id]);
 
     emitNotification({
       recipientRole: "ADMIN",
@@ -159,7 +150,7 @@ export async function updateMyBookingProgress(req, res) {
       action: "UPDATE_BOOKING_STATUS",
       entityType: "BOOKING",
       entityId: id,
-      summary: `Nhiếp ảnh gia ${req.photographer.fullName} chuyển ca #${id.slice(0, 8).toUpperCase()} từ ${booking.status} sang ${newStatus}.`,
+      summary: `Nhiếp ảnh gia ${req.photographer.fullName} chuyển ca #${id.slice(0, 8).toUpperCase()} từ ${booking.trang_thai} sang ${newStatus}.`,
     });
 
     return res.json({ success: true, message: `Đã cập nhật trạng thái ca chụp sang "${newStatus}"!` });
@@ -169,40 +160,36 @@ export async function updateMyBookingProgress(req, res) {
   }
 }
 
-/**
- * GET /api/photographer/albums
- * Danh sách các album thuộc ca chụp của chính nhiếp ảnh gia.
- */
 export async function getMyAssignedAlbums(req, res) {
   try {
     const [rows] = await pool.query(
       `SELECT a.*,
-        b.booking_date, b.status AS booking_status,
-        u.full_name AS customer_name, u.phone AS customer_phone,
-        s.name AS service_name,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id) AS total_photos,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id AND ph.is_selected = 1) AS selected_photos,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id AND ph.final_url IS NOT NULL) AS retouched_photos,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id AND ph.needs_revision = 1) AS revision_photos
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN users u ON u.id = b.user_id
-       INNER JOIN services s ON s.id = b.service_id
-       WHERE b.photographer_id = ?
-         AND b.status NOT IN ('CHO_XAC_NHAN', 'DA_HUY')
-       ORDER BY a.updated_at DESC`,
+        b.ngay_chup, b.trang_thai AS booking_status,
+        u.ho_ten AS customer_name, u.so_dien_thoai AS customer_phone,
+        s.ten_goi AS service_name,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh) AS total_photos,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh AND ph.da_duoc_chon = 1) AS selected_photos,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh AND ph.anh_hau_ky_bao_mat IS NOT NULL) AS retouched_photos,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh AND ph.can_chinh_sua_lai = 1) AS revision_photos
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       WHERE b.ma_nhiep_anh_gia = ?
+         AND b.trang_thai NOT IN ('CHO_XAC_NHAN', 'DA_HUY')
+       ORDER BY a.ngay_cap_nhat DESC`,
       [req.photographer.id]
     );
 
     const data = rows.map((a) => ({
-      id: a.id,
-      bookingId: a.booking_id,
-      title: a.title,
-      status: a.status,
-      customerApproved: Boolean(a.customer_approved),
-      revisionNote: a.revision_note || null,
-      revisionCount: Number(a.revision_count || 0),
-      bookingDate: a.booking_date,
+      id: a.ma_bo_anh,
+      bookingId: a.ma_don_dat_lich,
+      title: a.tieu_de,
+      status: a.trang_thai,
+      customerApproved: Boolean(a.khach_da_nghiem_thu),
+      revisionNote: a.ghi_chu_sua_lai || null,
+      revisionCount: Number(a.so_lan_sua_lai || 0),
+      bookingDate: a.ngay_chup,
       bookingStatus: a.booking_status,
       customerName: a.customer_name,
       customerPhone: a.customer_phone,
@@ -211,7 +198,7 @@ export async function getMyAssignedAlbums(req, res) {
       selectedPhotos: Number(a.selected_photos || 0),
       retouchedPhotos: Number(a.retouched_photos || 0),
       revisionPhotos: Number(a.revision_photos || 0),
-      createdAt: a.created_at,
+      createdAt: a.ngay_tao,
     }));
 
     return res.json({ success: true, data });
@@ -221,22 +208,22 @@ export async function getMyAssignedAlbums(req, res) {
   }
 }
 
-/**
- * GET /api/photographer/leaves
- */
 export async function getMyLeaves(req, res) {
   try {
     const [rows] = await pool.query(
-      `SELECT id, date, reason, created_at FROM photographer_leaves WHERE photographer_id = ? ORDER BY date ASC`,
+      `SELECT ma_lich_nghi_phep, ngay_nghi, ly_do, ngay_tao FROM lich_nghi_phep WHERE ma_nhiep_anh_gia = ? ORDER BY ngay_nghi ASC`,
       [req.photographer.id]
     );
     const data = rows.map((l) => ({
-      id: l.id,
+      id: l.ma_lich_nghi_phep,
       photographerId: req.photographer.id,
       photographerName: req.photographer.fullName,
-      date: typeof l.date === "string" ? l.date.slice(0, 10) : new Date(l.date).toISOString().split("T")[0],
-      reason: l.reason,
-      createdAt: l.created_at,
+      date:
+        typeof l.ngay_nghi === "string"
+          ? l.ngay_nghi.slice(0, 10)
+          : new Date(l.ngay_nghi).toISOString().split("T")[0],
+      reason: l.ly_do,
+      createdAt: l.ngay_tao,
     }));
     return res.json({ success: true, data });
   } catch (error) {
@@ -245,9 +232,6 @@ export async function getMyLeaves(req, res) {
   }
 }
 
-/**
- * POST /api/photographer/leaves
- */
 export async function addMyLeave(req, res) {
   try {
     const { date, reason } = req.body || {};
@@ -259,21 +243,21 @@ export async function addMyLeave(req, res) {
     const id = uuidv4();
     await withScheduleLock(date, async (conn) => {
       const [busyRows] = await conn.query(
-        `SELECT id, time_slot FROM bookings
-         WHERE photographer_id = ? AND booking_date = ? AND status NOT IN ('DA_HUY', 'HOAN_THANH')
+        `SELECT ma_don_dat_lich, khung_gio FROM don_dat_lich
+         WHERE ma_nhiep_anh_gia = ? AND ngay_chup = ? AND trang_thai NOT IN ('DA_HUY', 'HOAN_THANH')
          LIMIT 1 FOR UPDATE`,
         [req.photographer.id, date]
       );
       if (busyRows.length > 0) {
         const busyErr = new Error(
-          `Không thể đăng ký nghỉ ngày ${date}: Bạn đã có lịch chụp (${busyRows[0].time_slot}) trong ngày này. Vui lòng báo Admin điều phối trước.`
+          `Không thể đăng ký nghỉ ngày ${date}: Bạn đã có lịch chụp (${busyRows[0].khung_gio}) trong ngày này. Vui lòng báo Admin điều phối trước.`
         );
         busyErr.statusCode = 409;
         throw busyErr;
       }
 
       await conn.query(
-        `INSERT INTO photographer_leaves (id, photographer_id, date, reason) VALUES (?, ?, ?, ?)`,
+        `INSERT INTO lich_nghi_phep (ma_lich_nghi_phep, ma_nhiep_anh_gia, ngay_nghi, ly_do) VALUES (?, ?, ?, ?)`,
         [id, req.photographer.id, date, reason ? String(reason).trim().slice(0, 255) : "Nghỉ phép cá nhân"]
       );
     });
@@ -302,25 +286,22 @@ export async function addMyLeave(req, res) {
   }
 }
 
-/**
- * DELETE /api/photographer/leaves/:leaveId
- */
 export async function deleteMyLeave(req, res) {
   try {
     const { leaveId } = req.params;
     const [rows] = await pool.query(
-      `SELECT id, photographer_id FROM photographer_leaves WHERE id = ? LIMIT 1`,
+      `SELECT ma_lich_nghi_phep, ma_nhiep_anh_gia FROM lich_nghi_phep WHERE ma_lich_nghi_phep = ? LIMIT 1`,
       [leaveId]
     );
     const leave = rows[0];
     if (!leave) {
       return res.status(404).json({ success: false, error: "Không tìm thấy lịch nghỉ phép." });
     }
-    if (leave.photographer_id !== req.photographer.id) {
+    if (leave.ma_nhiep_anh_gia !== req.photographer.id) {
       return res.status(403).json({ success: false, error: "Bạn không có quyền hủy lịch nghỉ của thợ ảnh khác." });
     }
 
-    await pool.query(`DELETE FROM photographer_leaves WHERE id = ?`, [leaveId]);
+    await pool.query(`DELETE FROM lich_nghi_phep WHERE ma_lich_nghi_phep = ?`, [leaveId]);
     return res.json({ success: true, message: "Đã hủy ngày nghỉ phép thành công!" });
   } catch (error) {
     console.error("Lỗi deleteMyLeave:", error);
@@ -328,27 +309,23 @@ export async function deleteMyLeave(req, res) {
   }
 }
 
-/**
- * GET /api/photographer/profile
- * Trả về hồ sơ cá nhân + danh sách đánh giá 5 sao của chính nhiếp ảnh gia.
- */
 export async function getMyProfileAndReviews(req, res) {
   try {
     const [reviews] = await pool.query(
-      `SELECT r.id, r.photographer_rating, r.service_rating, r.comment, r.created_at,
-        u.full_name AS customer_name, s.name AS service_name, b.booking_date
-       FROM reviews r
-       INNER JOIN users u ON u.id = r.user_id
-       INNER JOIN services s ON s.id = r.service_id
-       INNER JOIN bookings b ON b.id = r.booking_id
-       WHERE r.photographer_id = ?
-       ORDER BY r.created_at DESC`,
+      `SELECT r.ma_danh_gia, r.diem_nhiep_anh_gia, r.diem_dich_vu, r.nhan_xet, r.ngay_tao,
+        u.ho_ten AS customer_name, s.ten_goi AS service_name, b.ngay_chup
+       FROM danh_gia r
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = r.ma_nguoi_dung
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = r.ma_goi_dich_vu
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = r.ma_don_dat_lich
+       WHERE r.ma_nhiep_anh_gia = ?
+       ORDER BY r.ngay_tao DESC`,
       [req.photographer.id]
     );
 
     const reviewCount = reviews.length;
     const avgRating = reviewCount
-      ? Number((reviews.reduce((sum, r) => sum + Number(r.photographer_rating), 0) / reviewCount).toFixed(1))
+      ? Number((reviews.reduce((sum, r) => sum + Number(r.diem_nhiep_anh_gia), 0) / reviewCount).toFixed(1))
       : 0;
 
     return res.json({
@@ -357,14 +334,14 @@ export async function getMyProfileAndReviews(req, res) {
         profile: req.photographer,
         stats: { reviewCount, avgRating },
         reviews: reviews.map((r) => ({
-          id: r.id,
-          photographerRating: Number(r.photographer_rating),
-          serviceRating: Number(r.service_rating),
-          comment: r.comment,
+          id: r.ma_danh_gia,
+          photographerRating: Number(r.diem_nhiep_anh_gia),
+          serviceRating: Number(r.diem_dich_vu),
+          comment: r.nhan_xet,
           customerName: r.customer_name,
           serviceName: r.service_name,
-          bookingDate: r.booking_date,
-          createdAt: r.created_at,
+          bookingDate: r.ngay_chup,
+          createdAt: r.ngay_tao,
         })),
       },
     });
@@ -374,14 +351,13 @@ export async function getMyProfileAndReviews(req, res) {
   }
 }
 
-/**
- * PUT /api/photographer/profile
- * Cập nhật đoạn giới thiệu ngắn (bio) của chính nhiếp ảnh gia.
- */
 export async function updateMyBio(req, res) {
   try {
     const bio = req.body?.bio !== undefined ? String(req.body.bio).trim().slice(0, 1000) : "";
-    await pool.query(`UPDATE photographers SET bio = ? WHERE id = ?`, [bio || null, req.photographer.id]);
+    await pool.query(`UPDATE nhiep_anh_gia SET gioi_thieu = ? WHERE ma_nhiep_anh_gia = ?`, [
+      bio || null,
+      req.photographer.id,
+    ]);
     return res.json({ success: true, message: "Đã cập nhật giới thiệu hồ sơ thành công!" });
   } catch (error) {
     console.error("Lỗi updateMyBio:", error);

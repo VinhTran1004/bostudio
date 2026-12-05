@@ -21,41 +21,42 @@ import {
 } from "../utils/email/index.js";
 
 function mapCustomerPhotoRow(ph, isCompleted) {
-  const hasDistinctRetouch = Boolean(ph.final_url && ph.clean_url && ph.final_url !== ph.clean_url);
+  const hasDistinctRetouch = Boolean(
+    ph.anh_hau_ky_bao_mat && ph.anh_goc_bao_mat && ph.anh_hau_ky_bao_mat !== ph.anh_goc_bao_mat
+  );
   return {
-    id: ph.id,
-    albumId: ph.album_id,
-    watermarkUrl: ph.watermark_url,
-    originalWatermarkUrl: ph.original_watermark_url || null,
-    // BẢO MẬT LỖ HỔNG #1: Chỉ mở quyền xem/tải file HQ qua endpoint có xác thực khi HOAN_THANH
-    cleanUrl: isCompleted ? `/api/photos/${ph.id}/file` : null,
-    originalCleanUrl: isCompleted && hasDistinctRetouch ? `/api/photos/${ph.id}/file?variant=original` : null,
-    finalUrl: isCompleted ? `/api/photos/${ph.id}/file` : null,
-    isRetouched: Boolean(ph.final_url),
-    isSelected: Boolean(ph.is_selected),
-    clientNote: ph.client_note,
-    needsRevision: Boolean(ph.needs_revision),
-    revisionNote: ph.revision_note || null,
-    createdAt: ph.created_at,
+    id: ph.ma_anh,
+    albumId: ph.ma_bo_anh,
+    watermarkUrl: ph.anh_xem_truoc,
+    originalWatermarkUrl: ph.anh_goc_xem_truoc || null,
+    cleanUrl: isCompleted ? `/api/photos/${ph.ma_anh}/file` : null,
+    originalCleanUrl: isCompleted && hasDistinctRetouch ? `/api/photos/${ph.ma_anh}/file?variant=original` : null,
+    finalUrl: isCompleted ? `/api/photos/${ph.ma_anh}/file` : null,
+    isRetouched: Boolean(ph.anh_hau_ky_bao_mat),
+    isSelected: Boolean(ph.da_duoc_chon),
+    clientNote: ph.ghi_chu_khach,
+    needsRevision: Boolean(ph.can_chinh_sua_lai),
+    revisionNote: ph.ghi_chu_sua_lai || null,
+    createdAt: ph.ngay_tao,
   };
 }
 
 function mapCustomerAlbumRow(a, photosList, { photosLoaded = true, mediaToken = null } = {}) {
-  const totalPrice = Number(a.total_price);
-  const depositAmount = Number(a.deposit_amount);
-  const paidAmount = Number(a.paid_amount > 0 ? a.paid_amount : a.is_fully_paid ? totalPrice : depositAmount);
+  const totalPrice = Number(a.tong_tien);
+  const depositAmount = Number(a.tien_coc);
+  const paidAmount = Number(a.so_tien_da_tra > 0 ? a.so_tien_da_tra : a.da_thanh_toan_du ? totalPrice : depositAmount);
   const remainingAmount = Math.max(0, totalPrice - paidAmount);
 
   return {
-    id: a.id,
-    bookingId: a.booking_id,
-    title: a.title,
-    status: a.status,
-    customerApproved: Boolean(a.customer_approved),
-    approvedAt: a.approved_at,
-    revisionNote: a.revision_note || null,
-    revisionCount: Number(a.revision_count || 0),
-    createdAt: a.created_at,
+    id: a.ma_bo_anh,
+    bookingId: a.ma_don_dat_lich,
+    title: a.tieu_de,
+    status: a.trang_thai,
+    customerApproved: Boolean(a.khach_da_nghiem_thu),
+    approvedAt: a.thoi_diem_nghiem_thu,
+    revisionNote: a.ghi_chu_sua_lai || null,
+    revisionCount: Number(a.so_lan_sua_lai || 0),
+    createdAt: a.ngay_tao,
     photosCount: Number(a.photos_count ?? photosList.length),
     selectedCount: Number(a.selected_count ?? photosList.filter((p) => p.isSelected).length),
     photosLoaded,
@@ -63,23 +64,20 @@ function mapCustomerAlbumRow(a, photosList, { photosLoaded = true, mediaToken = 
     booking: {
       serviceName: a.service_name,
       conceptName: a.concept_name || null,
-      bookingDate: a.booking_date,
+      bookingDate: a.ngay_chup,
       photographerName: a.photographer_name,
-      isFullyPaid: Boolean(a.is_fully_paid) && remainingAmount === 0,
+      isFullyPaid: Boolean(a.da_thanh_toan_du) && remainingAmount === 0,
       totalPrice,
       depositAmount,
       paidAmount,
       remainingAmount,
-      includedRetouchCount: Number(a.included_retouch_count ?? 10),
-      extraRetouchPrice: Number(a.extra_retouch_price ?? 50000),
+      includedRetouchCount: Number(a.so_anh_chinh_sua_mac_dinh ?? 10),
+      extraRetouchPrice: Number(a.phi_chinh_sua_them ?? 50000),
     },
     photos: photosList,
   };
 }
 
-/**
- * GET /api/albums/my (Hỗ trợ ?summary=1 để chỉ tải metadata nhẹ khi mở trang Tài khoản — Mục 5.5)
- */
 export async function getMyAlbums(req, res) {
   try {
     const summaryOnly = req.query.summary === "1" || req.query.summary === "true";
@@ -87,20 +85,20 @@ export async function getMyAlbums(req, res) {
 
     const [albumRows] = await pool.query(
       `SELECT a.*,
-        b.booking_date, b.status AS booking_status, b.is_fully_paid, b.total_price, b.deposit_amount, b.paid_amount,
-        s.name AS service_name, s.included_retouch_count, s.extra_retouch_price,
-        c.name AS concept_name,
-        p.full_name AS photographer_name,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id) AS photos_count,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id AND ph.is_selected = 1) AS selected_count
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN services s ON s.id = b.service_id
-       LEFT JOIN concepts c ON c.id = b.concept_id
-       INNER JOIN photographers p ON p.id = b.photographer_id
-       WHERE b.user_id = ?
-         AND b.status IN ('CHO_DUYET_ANH', 'DANG_RETOUCH', 'HOAN_THANH')
-       ORDER BY a.created_at DESC`,
+        b.ngay_chup, b.trang_thai AS booking_status, b.da_thanh_toan_du, b.tong_tien, b.tien_coc, b.so_tien_da_tra,
+        s.ten_goi AS service_name, s.so_anh_chinh_sua_mac_dinh, s.phi_chinh_sua_them,
+        c.ten_chu_de AS concept_name,
+        p.ho_ten AS photographer_name,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh) AS photos_count,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh AND ph.da_duoc_chon = 1) AS selected_count
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       LEFT JOIN chu_de_chup c ON c.ma_chu_de_chup = b.ma_chu_de_chup
+       INNER JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = b.ma_nhiep_anh_gia
+       WHERE b.ma_nguoi_dung = ?
+         AND b.trang_thai IN ('CHO_DUYET_ANH', 'DANG_RETOUCH', 'HOAN_THANH')
+       ORDER BY a.ngay_tao DESC`,
       [req.user.userId]
     );
 
@@ -113,25 +111,25 @@ export async function getMyAlbums(req, res) {
       return res.json({ success: true, mediaToken, data });
     }
 
-    const albumIds = albumRows.map((a) => a.id);
+    const albumIds = albumRows.map((a) => a.ma_bo_anh);
     const placeholders = albumIds.map(() => "?").join(",");
     const [photoRows] = await pool.query(
-      `SELECT * FROM photos WHERE album_id IN (${placeholders}) ORDER BY created_at ASC`,
+      `SELECT * FROM anh_trong_bo WHERE ma_bo_anh IN (${placeholders}) ORDER BY ngay_tao ASC`,
       albumIds
     );
 
     const statusByAlbum = {};
-    for (const a of albumRows) statusByAlbum[a.id] = a.status;
+    for (const a of albumRows) statusByAlbum[a.ma_bo_anh] = a.trang_thai;
 
     const photosByAlbum = {};
     for (const ph of photoRows) {
-      if (!photosByAlbum[ph.album_id]) photosByAlbum[ph.album_id] = [];
-      const isCompleted = statusByAlbum[ph.album_id] === "HOAN_THANH";
-      photosByAlbum[ph.album_id].push(mapCustomerPhotoRow(ph, isCompleted));
+      if (!photosByAlbum[ph.ma_bo_anh]) photosByAlbum[ph.ma_bo_anh] = [];
+      const isCompleted = statusByAlbum[ph.ma_bo_anh] === "HOAN_THANH";
+      photosByAlbum[ph.ma_bo_anh].push(mapCustomerPhotoRow(ph, isCompleted));
     }
 
     const data = albumRows.map((a) =>
-      mapCustomerAlbumRow(a, photosByAlbum[a.id] || [], { photosLoaded: true, mediaToken })
+      mapCustomerAlbumRow(a, photosByAlbum[a.ma_bo_anh] || [], { photosLoaded: true, mediaToken })
     );
 
     return res.json({ success: true, mediaToken, data });
@@ -141,25 +139,22 @@ export async function getMyAlbums(req, res) {
   }
 }
 
-/**
- * GET /api/albums/:id (Tải danh sách ảnh theo yêu cầu cho đúng 1 Album khách hàng đang chọn mở — Mục 5.5)
- */
 export async function getMyAlbumDetail(req, res) {
   try {
     const { id: albumId } = req.params;
     const isAdmin = req.user.role === "ADMIN";
     const [albumRows] = await pool.query(
       `SELECT a.*,
-        b.user_id AS owner_id, b.booking_date, b.status AS booking_status, b.is_fully_paid, b.total_price, b.deposit_amount, b.paid_amount,
-        s.name AS service_name, s.included_retouch_count, s.extra_retouch_price,
-        c.name AS concept_name,
-        p.full_name AS photographer_name
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN services s ON s.id = b.service_id
-       LEFT JOIN concepts c ON c.id = b.concept_id
-       INNER JOIN photographers p ON p.id = b.photographer_id
-       WHERE a.id = ? LIMIT 1`,
+        b.ma_nguoi_dung AS owner_id, b.ngay_chup, b.trang_thai AS booking_status, b.da_thanh_toan_du, b.tong_tien, b.tien_coc, b.so_tien_da_tra,
+        s.ten_goi AS service_name, s.so_anh_chinh_sua_mac_dinh, s.phi_chinh_sua_them,
+        c.ten_chu_de AS concept_name,
+        p.ho_ten AS photographer_name
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       LEFT JOIN chu_de_chup c ON c.ma_chu_de_chup = b.ma_chu_de_chup
+       INNER JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = b.ma_nhiep_anh_gia
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = albumRows[0];
@@ -174,10 +169,10 @@ export async function getMyAlbumDetail(req, res) {
     }
 
     const [photoRows] = await pool.query(
-      `SELECT * FROM photos WHERE album_id = ? ORDER BY created_at ASC`,
+      `SELECT * FROM anh_trong_bo WHERE ma_bo_anh = ? ORDER BY ngay_tao ASC`,
       [albumId]
     );
-    const isCompleted = album.status === "HOAN_THANH";
+    const isCompleted = album.trang_thai === "HOAN_THANH";
     const photos = photoRows.map((ph) => mapCustomerPhotoRow(ph, isCompleted));
     const mediaToken = signMediaToken(req.user.userId);
 
@@ -219,12 +214,12 @@ export async function getProtectedPhotoFile(req, res) {
 
     const { id: photoId } = req.params;
     const [rows] = await pool.query(
-      `SELECT ph.*, a.status AS album_status, b.user_id AS owner_id, p.user_id AS photographer_user_id
-       FROM photos ph
-       INNER JOIN albums a ON a.id = ph.album_id
-       INNER JOIN bookings b ON b.id = a.booking_id
-       LEFT JOIN photographers p ON p.id = b.photographer_id
-       WHERE ph.id = ? LIMIT 1`,
+      `SELECT ph.*, a.trang_thai AS album_status, b.ma_nguoi_dung AS owner_id, p.ma_nguoi_dung AS photographer_user_id
+       FROM anh_trong_bo ph
+       INNER JOIN bo_anh a ON a.ma_bo_anh = ph.ma_bo_anh
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       LEFT JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = b.ma_nhiep_anh_gia
+       WHERE ph.ma_anh = ? LIMIT 1`,
       [photoId]
     );
     const photo = rows[0];
@@ -245,11 +240,10 @@ export async function getProtectedPhotoFile(req, res) {
 
     const isOriginalVariant = req.query.variant === "original";
     const targetUrl = isOriginalVariant
-      ? photo.clean_url || photo.original_watermark_url || photo.watermark_url
-      : photo.final_url || photo.clean_url || photo.watermark_url;
+      ? photo.anh_goc_bao_mat || photo.anh_goc_xem_truoc || photo.anh_xem_truoc
+      : photo.anh_hau_ky_bao_mat || photo.anh_goc_bao_mat || photo.anh_xem_truoc;
     if (!targetUrl) return res.status(404).json({ error: "Không tìm thấy đường dẫn ảnh." });
 
-    // Nếu là ảnh URL ngoài (Unsplash mẫu seed) -> redirect
     if (/^https?:\/\//i.test(targetUrl)) {
       return res.redirect(targetUrl);
     }
@@ -268,7 +262,7 @@ export async function getProtectedPhotoFile(req, res) {
     res.setHeader("Content-Type", mimeMap[ext] || "image/jpeg");
     res.setHeader("Cache-Control", "private, max-age=3600");
     if (req.query.download === "1") {
-      res.setHeader("Content-Disposition", `attachment; filename="BoStudio_${photo.id.slice(0, 8)}${ext || ".jpg"}"`);
+      res.setHeader("Content-Disposition", `attachment; filename="BoStudio_${photo.ma_anh.slice(0, 8)}${ext || ".jpg"}"`);
     }
     return res.sendFile(absPath);
   } catch (error) {
@@ -289,11 +283,11 @@ export async function updatePhotoSelection(req, res) {
     const session = req.user;
 
     const [rows] = await pool.query(
-      `SELECT ph.id, a.status AS album_status, b.user_id AS owner_id
-       FROM photos ph
-       INNER JOIN albums a ON a.id = ph.album_id
-       INNER JOIN bookings b ON b.id = a.booking_id
-       WHERE ph.id = ? LIMIT 1`,
+      `SELECT ph.ma_anh, a.trang_thai AS album_status, b.ma_nguoi_dung AS owner_id
+       FROM anh_trong_bo ph
+       INNER JOIN bo_anh a ON a.ma_bo_anh = ph.ma_bo_anh
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       WHERE ph.ma_anh = ? LIMIT 1`,
       [photoId]
     );
     const photo = rows[0];
@@ -309,7 +303,7 @@ export async function updatePhotoSelection(req, res) {
     }
 
     await pool.query(
-      `UPDATE photos SET is_selected = ?, client_note = ? WHERE id = ?`,
+      `UPDATE anh_trong_bo SET da_duoc_chon = ?, ghi_chu_khach = ? WHERE ma_anh = ?`,
       [Boolean(isSelected), clientNote ? String(clientNote).trim() : null, photoId]
     );
 
@@ -320,21 +314,18 @@ export async function updatePhotoSelection(req, res) {
   }
 }
 
-/**
- * POST /api/albums/:id/submit (Lỗ hổng #5: Tính phụ phí nếu chọn vượt định mức ảnh retouch của gói)
- */
 export async function submitPhotoSelection(req, res) {
   try {
     const { id: albumId } = req.params;
     const session = req.user;
 
     const [rows] = await pool.query(
-      `SELECT a.*, b.user_id AS owner_id, b.photographer_id, b.total_price, b.paid_amount,
-        s.included_retouch_count, s.extra_retouch_price
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN services s ON s.id = b.service_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.*, b.ma_nguoi_dung AS owner_id, b.ma_nhiep_anh_gia, b.trang_thai AS booking_status, b.tong_tien, b.so_tien_da_tra,
+        s.so_anh_chinh_sua_mac_dinh, s.phi_chinh_sua_them
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
@@ -342,43 +333,78 @@ export async function submitPhotoSelection(req, res) {
     if (album.owner_id !== session.userId && session.role !== "ADMIN") {
       return res.status(403).json({ success: false, error: "Bạn không có quyền truy cập album này." });
     }
-    if (album.status !== "CHO_KHACH_DUYET" && session.role !== "ADMIN") {
+    if (["CHO_XAC_NHAN", "DA_HUY"].includes(album.booking_status)) {
+      return res.status(400).json({
+        success: false,
+        error: `Không thể gửi danh sách chọn ảnh khi đơn đặt lịch đang ở trạng thái "${album.booking_status}".`,
+      });
+    }
+    if (album.trang_thai !== "CHO_KHACH_DUYET") {
       return res.status(400).json({ success: false, error: "Album này đã được gửi trước đó." });
     }
 
-    const [countRows] = await pool.query(
-      `SELECT
-        SUM(CASE WHEN is_selected = 1 THEN 1 ELSE 0 END) AS selected_count,
-        SUM(CASE WHEN is_selected = 1 AND client_note IS NOT NULL AND client_note <> ''THEN 1 ELSE 0 END) AS notes_count
-       FROM photos WHERE album_id = ?`,
-      [albumId]
-    );
-    const selectedCount = Number(countRows[0]?.selected_count || 0);
-    const notesCount = Number(countRows[0]?.notes_count || 0);
-
-    if (selectedCount === 0) {
-      return res.status(400).json({ success: false, error: "Vui lòng chọn ít nhất 1 ảnh trước khi gửi cho studio." });
-    }
-
-    const includedCount = Number(album.included_retouch_count ?? 10);
-    const extraPricePerPhoto = Number(album.extra_retouch_price ?? 50000);
-    const extraPhotos = Math.max(0, selectedCount - includedCount);
-    const extraFee = extraPhotos * extraPricePerPhoto;
+    let selectedCount = 0;
+    let notesCount = 0;
+    let extraPhotos = 0;
+    let extraFee = 0;
 
     await withTransaction(async (conn) => {
-      await conn.query(`UPDATE albums SET status = 'DANG_RETOUCH' WHERE id = ?`, [albumId]);
+      // Khóa nguyên tử bản ghi bo_anh để chống gửi trùng 2 lần làm cộng đúp extraFee (HIGH-02)
+      const [lockedAlbRows] = await conn.query(
+        `SELECT trang_thai FROM bo_anh WHERE ma_bo_anh = ? LIMIT 1 FOR UPDATE`,
+        [albumId]
+      );
+      if (!lockedAlbRows[0] || lockedAlbRows[0].trang_thai !== "CHO_KHACH_DUYET") {
+        const err = new Error("Album này đã được gửi danh sách chọn ảnh trước đó.");
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const [countRows] = await conn.query(
+        `SELECT
+          SUM(CASE WHEN da_duoc_chon = 1 THEN 1 ELSE 0 END) AS selected_count,
+          SUM(CASE WHEN da_duoc_chon = 1 AND ghi_chu_khach IS NOT NULL AND ghi_chu_khach <> '' THEN 1 ELSE 0 END) AS notes_count
+         FROM anh_trong_bo WHERE ma_bo_anh = ?`,
+        [albumId]
+      );
+      selectedCount = Number(countRows[0]?.selected_count || 0);
+      notesCount = Number(countRows[0]?.notes_count || 0);
+
+      if (selectedCount === 0) {
+        const err = new Error("Vui lòng chọn ít nhất 1 ảnh trước khi gửi cho studio.");
+        err.statusCode = 400;
+        throw err;
+      }
+
+      const includedCount = Number(album.so_anh_chinh_sua_mac_dinh ?? 10);
+      const extraPricePerPhoto = Number(album.phi_chinh_sua_them ?? 50000);
+      extraPhotos = Math.max(0, selectedCount - includedCount);
+      extraFee = extraPhotos * extraPricePerPhoto;
+
+      const [updAlb] = await conn.query(
+        `UPDATE bo_anh SET trang_thai = 'DANG_RETOUCH' WHERE ma_bo_anh = ? AND trang_thai = 'CHO_KHACH_DUYET'`,
+        [albumId]
+      );
+      if (updAlb.affectedRows !== 1) {
+        const err = new Error("Album này đã được gửi danh sách chọn ảnh trước đó.");
+        err.statusCode = 400;
+        throw err;
+      }
+
       if (extraFee > 0) {
-        // BẢO ĐẢM CÔNG NỢ (Mục 3.2): Nếu phát sinh phụ phí vượt gói khiến paid_amount < total_price mới -> tự động bật lại cần quyết toán thêm
         await conn.query(
-          `UPDATE bookings
-           SET status = 'DANG_RETOUCH',
-               total_price = total_price + ?,
-               is_fully_paid = CASE WHEN paid_amount >= (total_price + ?) THEN 1 ELSE 0 END
-           WHERE id = ?`,
-          [extraFee, extraFee, album.booking_id]
+          `UPDATE don_dat_lich
+           SET trang_thai = 'DANG_RETOUCH',
+               tong_tien = tong_tien + ?,
+               da_thanh_toan_du = CASE WHEN so_tien_da_tra >= (tong_tien + ?) THEN 1 ELSE 0 END,
+               trang_thai_coc = CASE WHEN so_tien_da_tra >= (tong_tien + ?) THEN 'DA_QUYET_TOAN' ELSE 'DA_COC' END
+           WHERE ma_don_dat_lich = ?`,
+          [extraFee, extraFee, extraFee, album.ma_don_dat_lich]
         );
       } else {
-        await conn.query(`UPDATE bookings SET status = 'DANG_RETOUCH' WHERE id = ?`, [album.booking_id]);
+        await conn.query(`UPDATE don_dat_lich SET trang_thai = 'DANG_RETOUCH' WHERE ma_don_dat_lich = ?`, [
+          album.ma_don_dat_lich,
+        ]);
       }
     });
 
@@ -387,7 +413,7 @@ export async function submitPhotoSelection(req, res) {
       subject: `[Bơ Studio] Đã nhận danh sách ${selectedCount} ảnh cần chỉnh sửa của bạn`,
       html: getRetouchSubmissionEmail({
         customerName: session.fullName,
-        albumTitle: album.title,
+        albumTitle: album.tieu_de,
         selectedCount,
         notesCount,
       }),
@@ -397,13 +423,13 @@ export async function submitPhotoSelection(req, res) {
       recipientRole: "ADMIN",
       type: "SELECTION_SUBMITTED",
       title: "Khách hàng đã chọn ảnh hậu kỳ",
-      message: `${session.fullName} đã gửi ${selectedCount} ảnh cần chỉnh sửa cho "${album.title}".`,
+      message: `${session.fullName} đã gửi ${selectedCount} ảnh cần chỉnh sửa cho "${album.tieu_de}".`,
       link: `/admin/albums/${albumId}`,
     });
-    notifyPhotographerByProfileId(album.photographer_id, {
+    notifyPhotographerByProfileId(album.ma_nhiep_anh_gia, {
       type: "SELECTION_SUBMITTED",
       title: "Khách đã gửi danh sách ảnh cần hậu kỳ",
-      message: `${session.fullName} vừa gửi ${selectedCount} ảnh cần chỉnh sửa cho bộ ảnh "${album.title}".`,
+      message: `${session.fullName} vừa gửi ${selectedCount} ảnh cần chỉnh sửa cho bộ ảnh "${album.tieu_de}".`,
       link: `/photographer/albums/${albumId}`,
     });
     recordAuditLog({
@@ -424,6 +450,9 @@ export async function submitPhotoSelection(req, res) {
           : `Đã gửi thành công danh sách ${selectedCount} ảnh cho Studio!`,
     });
   } catch (error) {
+    if (error?.statusCode) {
+      return res.status(error.statusCode).json({ success: false, error: error.message });
+    }
     console.error("Lỗi submitPhotoSelection:", error);
     return res.status(500).json({ success: false, error: "Lỗi hệ thống khi gửi danh sách duyệt ảnh." });
   }
@@ -441,11 +470,11 @@ export async function approveAlbum(req, res) {
     const session = req.user;
 
     const [rows] = await pool.query(
-      `SELECT a.id, a.title, a.booking_id, a.status, b.user_id AS owner_id, b.photographer_id,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id) AS photos_count
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.ma_bo_anh, a.tieu_de, a.ma_don_dat_lich, a.trang_thai, b.ma_nguoi_dung AS owner_id, b.ma_nhiep_anh_gia, b.trang_thai AS booking_status,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh) AS photos_count
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
@@ -453,7 +482,13 @@ export async function approveAlbum(req, res) {
     if (album.owner_id !== session.userId && session.role !== "ADMIN") {
       return res.status(403).json({ success: false, error: "Bạn không có quyền thao tác trên album này." });
     }
-    if (!["CHO_KHACH_DUYET", "DANG_RETOUCH"].includes(album.status)) {
+    if (["CHO_XAC_NHAN", "DA_HUY"].includes(album.booking_status)) {
+      return res.status(400).json({
+        success: false,
+        error: `Không thể nghiệm thu bộ ảnh khi đơn đặt lịch đang ở trạng thái "${album.booking_status}".`,
+      });
+    }
+    if (!["CHO_KHACH_DUYET", "DANG_RETOUCH"].includes(album.trang_thai)) {
       return res.status(400).json({ success: false, error: "Album hiện không ở bước duyệt ảnh hoặc nghiệm thu." });
     }
     if (Number(album.photos_count || 0) === 0) {
@@ -462,17 +497,19 @@ export async function approveAlbum(req, res) {
 
     await withTransaction(async (conn) => {
       await conn.query(
-        `UPDATE albums
-         SET status = 'DANG_RETOUCH', customer_approved = 1, approved_at = NOW(), revision_note = NULL
-         WHERE id = ?`,
+        `UPDATE bo_anh
+         SET trang_thai = 'DANG_RETOUCH', khach_da_nghiem_thu = 1, thoi_diem_nghiem_thu = NOW(), ghi_chu_sua_lai = NULL
+         WHERE ma_bo_anh = ?`,
         [albumId]
       );
       await conn.query(
-        `UPDATE photos SET needs_revision = 0, revision_note = NULL WHERE album_id = ?`,
+        `UPDATE anh_trong_bo SET can_chinh_sua_lai = 0, ghi_chu_sua_lai = NULL WHERE ma_bo_anh = ?`,
         [albumId]
       );
-      if (album.status === "CHO_KHACH_DUYET") {
-        await conn.query(`UPDATE bookings SET status = 'DANG_RETOUCH'WHERE id = ?`, [album.booking_id]);
+      if (album.trang_thai === "CHO_KHACH_DUYET") {
+        await conn.query(`UPDATE don_dat_lich SET trang_thai = 'DANG_RETOUCH' WHERE ma_don_dat_lich = ?`, [
+          album.ma_don_dat_lich,
+        ]);
       }
     });
 
@@ -480,13 +517,13 @@ export async function approveAlbum(req, res) {
       recipientRole: "ADMIN",
       type: "ALBUM_APPROVED",
       title: "Khách đã xác nhận hài lòng bộ ảnh",
-      message: `${session.fullName} đã bấm xác nhận hài lòng${album.status === "CHO_KHACH_DUYET" ? " (duyệt nhanh ảnh gốc)" : ""}. Sẵn sàng quyết toán và bàn giao!`,
+      message: `${session.fullName} đã bấm xác nhận hài lòng${album.trang_thai === "CHO_KHACH_DUYET" ? " (duyệt nhanh ảnh gốc)" : ""}. Sẵn sàng quyết toán và bàn giao!`,
       link: `/admin/albums/${albumId}`,
     });
-    notifyPhotographerByProfileId(album.photographer_id, {
+    notifyPhotographerByProfileId(album.ma_nhiep_anh_gia, {
       type: "ALBUM_APPROVED",
       title: "Khách đã nghiệm thu hài lòng bộ ảnh",
-      message: `${session.fullName} đã xác nhận hài lòng với bộ ảnh "${album.title}".`,
+      message: `${session.fullName} đã xác nhận hài lòng với bộ ảnh "${album.tieu_de}".`,
       link: `/photographer/albums/${albumId}`,
     });
     recordAuditLog({
@@ -494,14 +531,14 @@ export async function approveAlbum(req, res) {
       action: "APPROVE_ALBUM",
       entityType: "ALBUM",
       entityId: albumId,
-      summary: `Khách xác nhận hài lòng nghiệm thu album${album.status === "CHO_KHACH_DUYET" ? " (Fast-Track ảnh gốc)" : ""}.`,
+      summary: `Khách xác nhận hài lòng nghiệm thu album${album.trang_thai === "CHO_KHACH_DUYET" ? " (Fast-Track ảnh gốc)" : ""}.`,
     });
 
     return res.json({
       success: true,
-      fastTrack: album.status === "CHO_KHACH_DUYET",
+      fastTrack: album.trang_thai === "CHO_KHACH_DUYET",
       message:
-        album.status === "CHO_KHACH_DUYET"
+        album.trang_thai === "CHO_KHACH_DUYET"
           ? "Đã xác nhận hài lòng với toàn bộ ảnh gốc (không cần chỉnh sửa thêm)! Studio đã nhận thông báo để quyết toán và bàn giao ảnh gốc HQ cho bạn."
           : "Đã xác nhận hài lòng thành công! Bơ Studio đã nhận thông báo nghiệm thu của bạn.",
     });
@@ -530,10 +567,10 @@ export async function requestAlbumRevision(req, res) {
     }
 
     const [rows] = await pool.query(
-      `SELECT a.id, a.title, a.status, a.revision_count, b.user_id AS owner_id, b.photographer_id
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.ma_bo_anh, a.tieu_de, a.trang_thai, a.so_lan_sua_lai, b.ma_nguoi_dung AS owner_id, b.ma_nhiep_anh_gia, b.trang_thai AS booking_status
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
@@ -541,16 +578,30 @@ export async function requestAlbumRevision(req, res) {
     if (album.owner_id !== session.userId && session.role !== "ADMIN") {
       return res.status(403).json({ success: false, error: "Bạn không có quyền thao tác trên album này." });
     }
-    if (album.status !== "DANG_RETOUCH") {
+    if (["CHO_XAC_NHAN", "DA_HUY"].includes(album.booking_status)) {
+      return res.status(400).json({ success: false, error: "Không thể yêu cầu sửa ảnh trên đơn chưa cọc hoặc đã hủy." });
+    }
+    if (album.trang_thai !== "DANG_RETOUCH") {
       return res.status(400).json({ success: false, error: "Chỉ có thể yêu cầu sửa lại khi Studio đang hậu kỳ." });
     }
+    if (Number(album.so_lan_sua_lai || 0) >= 2 && session.role !== "ADMIN") {
+      return res.status(400).json({
+        success: false,
+        error: "Bộ ảnh đã sử dụng hết tối đa 2 vòng chỉnh sửa miễn phí theo chính sách của Bơ Studio. Vui lòng liên hệ Studio nếu cần hỗ trợ thêm.",
+      });
+    }
 
-    // Kiểm tra tất cả photoId hợp lệ (thuộc album này và đã được chọn/retouch ở vòng 1)
-    const photoIds = revisions.map((r) =>r.photoId).filter(Boolean);
+    const photoIds = Array.from(new Set(revisions.map((r) => String(r?.photoId || "").trim()).filter(Boolean)));
+    if (photoIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: "Danh sách mã ảnh yêu cầu chỉnh sửa không hợp lệ.",
+      });
+    }
     const placeholders = photoIds.map(() => "?").join(",");
     const [validPhotos] = await pool.query(
-      `SELECT id FROM photos
-       WHERE album_id = ? AND id IN (${placeholders}) AND (is_selected = 1 OR final_url IS NOT NULL)`,
+      `SELECT ma_anh FROM anh_trong_bo
+       WHERE ma_bo_anh = ? AND ma_anh IN (${placeholders}) AND (da_duoc_chon = 1 OR anh_hau_ky_bao_mat IS NOT NULL)`,
       [albumId, ...photoIds]
     );
     if (validPhotos.length !== photoIds.length) {
@@ -564,18 +615,18 @@ export async function requestAlbumRevision(req, res) {
       for (const item of revisions) {
         const cleanNote = String(item.note || "").trim() || "Khách yêu cầu chỉnh sửa lại ảnh này";
         await conn.query(
-          `UPDATE photos SET needs_revision = 1, revision_note = ? WHERE id = ? AND album_id = ?`,
+          `UPDATE anh_trong_bo SET can_chinh_sua_lai = 1, ghi_chu_sua_lai = ? WHERE ma_anh = ? AND ma_bo_anh = ?`,
           [cleanNote, item.photoId, albumId]
         );
       }
 
       await conn.query(
-        `UPDATE albums
-         SET customer_approved = 0,
-             approved_at = NULL,
-             revision_note = ?,
-             revision_count = revision_count + 1
-         WHERE id = ?`,
+        `UPDATE bo_anh
+         SET khach_da_nghiem_thu = 0,
+             thoi_diem_nghiem_thu = NULL,
+             ghi_chu_sua_lai = ?,
+             so_lan_sua_lai = so_lan_sua_lai + 1
+         WHERE ma_bo_anh = ?`,
         [`Khách hàng yêu cầu chỉnh sửa lại ${revisions.length} bức ảnh.`, albumId]
       );
     });
@@ -587,10 +638,10 @@ export async function requestAlbumRevision(req, res) {
       message: `${session.fullName} vừa đánh dấu ${revisions.length} bức ảnh cần chỉnh sửa thêm.`,
       link: `/admin/albums/${albumId}`,
     });
-    notifyPhotographerByProfileId(album.photographer_id, {
+    notifyPhotographerByProfileId(album.ma_nhiep_anh_gia, {
       type: "REVISION_REQUESTED",
       title: "Khách yêu cầu chỉnh sửa lại ảnh",
-      message: `${session.fullName} vừa yêu cầu sửa lại ${revisions.length} bức ảnh trong "${album.title}".`,
+      message: `${session.fullName} vừa yêu cầu sửa lại ${revisions.length} bức ảnh trong "${album.tieu_de}".`,
       link: `/photographer/albums/${albumId}`,
     });
     recordAuditLog({
@@ -620,15 +671,15 @@ export async function downloadAlbumZip(req, res) {
     const session = req.user;
 
     const [rows] = await pool.query(
-      `SELECT a.*, b.user_id AS owner_id, b.booking_date, p.user_id AS photographer_user_id,
-        u.full_name AS customer_name, s.name AS service_name, c.name AS concept_name
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN users u ON u.id = b.user_id
-       INNER JOIN services s ON s.id = b.service_id
-       LEFT JOIN concepts c ON c.id = b.concept_id
-       LEFT JOIN photographers p ON p.id = b.photographer_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.*, b.ma_nguoi_dung AS owner_id, b.ngay_chup, p.ma_nguoi_dung AS photographer_user_id,
+        u.ho_ten AS customer_name, s.ten_goi AS service_name, c.ten_chu_de AS concept_name
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       LEFT JOIN chu_de_chup c ON c.ma_chu_de_chup = b.ma_chu_de_chup
+       LEFT JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = b.ma_nhiep_anh_gia
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
@@ -642,14 +693,14 @@ export async function downloadAlbumZip(req, res) {
     if (!isOwner && !isAdmin && !isAssignedPhotographer) {
       return res.status(403).json({ error: "Từ chối truy cập: Bạn không có quyền tải bộ ảnh này." });
     }
-    if (!isAdmin && !isAssignedPhotographer && album.status !== "HOAN_THANH") {
+    if (!isAdmin && !isAssignedPhotographer && album.trang_thai !== "HOAN_THANH") {
       return res.status(400).json({
         error: "Bộ ảnh này hiện đang trong quá trình chỉnh sửa. Bạn chỉ có thể tải trọn bộ ảnh khi studio đã hoàn tất bàn giao thành phẩm.",
       });
     }
 
     const [photos] = await pool.query(
-      `SELECT * FROM photos WHERE album_id = ? ORDER BY created_at ASC`,
+      `SELECT * FROM anh_trong_bo WHERE ma_bo_anh = ? ORDER BY ngay_tao ASC`,
       [albumId]
     );
     if (photos.length === 0) {
@@ -658,17 +709,17 @@ export async function downloadAlbumZip(req, res) {
 
     const zip = new JSZip();
     const conceptText = album.concept_name ? ` - Concept: ${album.concept_name}` : "";
-    const bookingDateStr = new Date(album.booking_date).toLocaleDateString("vi-VN");
+    const bookingDateStr = new Date(album.ngay_chup).toLocaleDateString("vi-VN");
 
     zip.file(
       "Loi_Cam_On_Bo_Studio.txt",
-      `BƠ STUDIO — NƠI LƯU GIỮ KHOẢNH KHẮC MỘC MẠC & TỰ NHIÊN\n\nKính gửi: ${album.customer_name || "Quý khách hàng"}\nGói chụp: ${album.service_name}${conceptText}\nNgày chụp: ${bookingDateStr}\nMã đặt lịch: ${album.booking_id}\n\nCảm ơn bạn đã tin tưởng đồng hành cùng Bơ Studio!\n`
+      `BƠ STUDIO — NƠI LƯU GIỮ KHOẢNH KHẮC MỘC MẠC & TỰ NHIÊN\n\nKính gửi: ${album.customer_name || "Quý khách hàng"}\nGói chụp: ${album.service_name}${conceptText}\nNgày chụp: ${bookingDateStr}\nMã đặt lịch: ${album.ma_don_dat_lich}\n\nCảm ơn bạn đã tin tưởng đồng hành cùng Bơ Studio!\n`
     );
 
     let addedCount = 0;
     for (let i = 0; i < photos.length; i++) {
       const photo = photos[i];
-      const targetUrl = photo.final_url || photo.clean_url || photo.watermark_url;
+      const targetUrl = photo.anh_hau_ky_bao_mat || photo.anh_goc_bao_mat || photo.anh_xem_truoc;
       if (!targetUrl) continue;
 
       const absoluteFilePath = resolveStoredFilePath(targetUrl);
@@ -677,8 +728,7 @@ export async function downloadAlbumZip(req, res) {
           await fs.access(absoluteFilePath);
           const ext = path.extname(absoluteFilePath) || ".jpg";
           const paddedIndex = String(i + 1).padStart(2, "0");
-          const prefix = photo.final_url ? "Retouch" : "Goc";
-          // Mục 5.2: Truyền Readable Stream trực tiếp thay vì đọc toàn bộ ảnh HQ vào RAM
+          const prefix = photo.anh_hau_ky_bao_mat ? "Retouch" : "Goc";
           zip.file(`BoStudio_${prefix}_${paddedIndex}${ext}`, fsSync.createReadStream(absoluteFilePath));
           addedCount++;
         } catch (fileErr) {
@@ -691,7 +741,7 @@ export async function downloadAlbumZip(req, res) {
       return res.status(500).json({ error: "Không tìm thấy các tệp ảnh cục bộ trên máy chủ để nén." });
     }
 
-    const sanitizedTitle = (album.title || "Album")
+    const sanitizedTitle = (album.tieu_de || "Album")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -739,9 +789,9 @@ export async function getAllAlbumsAdmin(req, res) {
     if (hasPagination) {
       const [countRows] = await pool.query(
         `SELECT COUNT(*) AS cnt
-         FROM albums a
-         INNER JOIN bookings b ON b.id = a.booking_id
-         WHERE b.status NOT IN ('CHO_XAC_NHAN', 'DA_HUY')`
+         FROM bo_anh a
+         INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+         WHERE b.trang_thai NOT IN ('CHO_XAC_NHAN', 'DA_HUY')`
       );
       total = Number(countRows[0]?.cnt || 0);
     }
@@ -751,36 +801,36 @@ export async function getAllAlbumsAdmin(req, res) {
 
     const [rows] = await pool.query(
       `SELECT a.*,
-        b.booking_date, b.status AS booking_status, b.is_fully_paid,
-        u.full_name AS customer_name, u.phone AS customer_phone,
-        s.name AS service_name,
-        p.full_name AS photographer_name,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id) AS photos_count,
-        (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id AND ph.is_selected = 1) AS selected_count,
-        (SELECT watermark_url FROM photos ph WHERE ph.album_id = a.id ORDER BY ph.created_at ASC LIMIT 1) AS cover_url
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN users u ON u.id = b.user_id
-       INNER JOIN services s ON s.id = b.service_id
-       INNER JOIN photographers p ON p.id = b.photographer_id
-       WHERE b.status NOT IN ('CHO_XAC_NHAN', 'DA_HUY')
-       ORDER BY a.created_at DESC${limitSql}`,
+        b.ngay_chup, b.trang_thai AS booking_status, b.da_thanh_toan_du,
+        u.ho_ten AS customer_name, u.so_dien_thoai AS customer_phone,
+        s.ten_goi AS service_name,
+        p.ho_ten AS photographer_name,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh) AS photos_count,
+        (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh AND ph.da_duoc_chon = 1) AS selected_count,
+        (SELECT anh_xem_truoc FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh ORDER BY ph.ngay_tao ASC LIMIT 1) AS cover_url
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       INNER JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = b.ma_nhiep_anh_gia
+       WHERE b.trang_thai NOT IN ('CHO_XAC_NHAN', 'DA_HUY')
+       ORDER BY a.ngay_tao DESC${limitSql}`,
       queryParams
     );
 
     const data = rows.map((a) => ({
-      id: a.id,
-      bookingId: a.booking_id,
-      title: a.title,
-      status: a.status,
-      customerApproved: Boolean(a.customer_approved),
-      revisionNote: a.revision_note || null,
-      revisionCount: Number(a.revision_count || 0),
-      approvedAt: a.approved_at,
-      createdAt: a.created_at,
-      bookingDate: a.booking_date,
+      id: a.ma_bo_anh,
+      bookingId: a.ma_don_dat_lich,
+      title: a.tieu_de,
+      status: a.trang_thai,
+      customerApproved: Boolean(a.khach_da_nghiem_thu),
+      revisionNote: a.ghi_chu_sua_lai || null,
+      revisionCount: Number(a.so_lan_sua_lai || 0),
+      approvedAt: a.thoi_diem_nghiem_thu,
+      createdAt: a.ngay_tao,
+      bookingDate: a.ngay_chup,
       bookingStatus: a.booking_status,
-      isFullyPaid: Boolean(a.is_fully_paid),
+      isFullyPaid: Boolean(a.da_thanh_toan_du),
       customerName: a.customer_name,
       customerPhone: a.customer_phone,
       serviceName: a.service_name,
@@ -815,52 +865,51 @@ export async function getAlbumDetailAdmin(req, res) {
 
     const [rows] = await pool.query(
       `SELECT a.*,
-        b.booking_date, b.status AS booking_status, b.is_fully_paid, b.total_price, b.deposit_amount, b.paid_amount,
-        u.full_name AS customer_name, u.phone AS customer_phone, u.email AS customer_email,
-        s.name AS service_name,
-        c.name AS concept_name,
-        p.full_name AS photographer_name
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN users u ON u.id = b.user_id
-       INNER JOIN services s ON s.id = b.service_id
-       LEFT JOIN concepts c ON c.id = b.concept_id
-       INNER JOIN photographers p ON p.id = b.photographer_id
-       WHERE a.id = ? LIMIT 1`,
+        b.ngay_chup, b.trang_thai AS booking_status, b.da_thanh_toan_du, b.tong_tien, b.tien_coc, b.so_tien_da_tra,
+        u.ho_ten AS customer_name, u.so_dien_thoai AS customer_phone, u.email AS customer_email,
+        s.ten_goi AS service_name,
+        c.ten_chu_de AS concept_name,
+        p.ho_ten AS photographer_name
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       INNER JOIN goi_dich_vu s ON s.ma_goi_dich_vu = b.ma_goi_dich_vu
+       LEFT JOIN chu_de_chup c ON c.ma_chu_de_chup = b.ma_chu_de_chup
+       INNER JOIN nhiep_anh_gia p ON p.ma_nhiep_anh_gia = b.ma_nhiep_anh_gia
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [id]
     );
     const album = rows[0];
     if (!album) return res.status(404).json({ success: false, error: "Album không tồn tại." });
 
     const [photos] = await pool.query(
-      `SELECT * FROM photos WHERE album_id = ? ORDER BY created_at ASC`,
+      `SELECT * FROM anh_trong_bo WHERE ma_bo_anh = ? ORDER BY ngay_tao ASC`,
       [id]
     );
 
-    const totalPrice = Number(album.total_price);
-    const depositAmount = Number(album.deposit_amount);
+    const totalPrice = Number(album.tong_tien);
+    const depositAmount = Number(album.tien_coc);
     const isDeposited = !["CHO_XAC_NHAN", "DA_HUY"].includes(album.booking_status);
     const paidAmount = Number(
-      album.paid_amount > 0 ? album.paid_amount : album.is_fully_paid ? totalPrice : isDeposited ? depositAmount : 0
+      album.so_tien_da_tra > 0 ? album.so_tien_da_tra : album.da_thanh_toan_du ? totalPrice : isDeposited ? depositAmount : 0
     );
     const remainingAmount = Math.max(0, totalPrice - paidAmount);
 
-    // Ẩn toàn bộ dữ liệu tài chính và email khách hàng khi truy cập từ Cổng Nhiếp Ảnh Gia (Mục 3.4)
     const bookingPayload = isPhotographerPortal
       ? {
-          id: album.booking_id,
+          id: album.ma_don_dat_lich,
           status: album.booking_status,
           customerName: album.customer_name,
           customerPhone: album.customer_phone,
           serviceName: album.service_name,
           conceptName: album.concept_name || null,
-          bookingDate: album.booking_date,
+          bookingDate: album.ngay_chup,
           photographerName: album.photographer_name,
         }
       : {
-          id: album.booking_id,
+          id: album.ma_don_dat_lich,
           status: album.booking_status,
-          isFullyPaid: Boolean(album.is_fully_paid) && remainingAmount === 0,
+          isFullyPaid: Boolean(album.da_thanh_toan_du) && remainingAmount === 0,
           totalPrice,
           depositAmount,
           paidAmount,
@@ -870,7 +919,7 @@ export async function getAlbumDetailAdmin(req, res) {
           customerEmail: album.customer_email,
           serviceName: album.service_name,
           conceptName: album.concept_name || null,
-          bookingDate: album.booking_date,
+          bookingDate: album.ngay_chup,
           photographerName: album.photographer_name,
         };
 
@@ -879,28 +928,28 @@ export async function getAlbumDetailAdmin(req, res) {
     return res.json({
       success: true,
       data: {
-        id: album.id,
-        bookingId: album.booking_id,
-        title: album.title,
-        status: album.status,
-        customerApproved: Boolean(album.customer_approved),
-        approvedAt: album.approved_at,
-        revisionNote: album.revision_note || null,
-        revisionCount: Number(album.revision_count || 0),
-        createdAt: album.created_at,
+        id: album.ma_bo_anh,
+        bookingId: album.ma_don_dat_lich,
+        title: album.tieu_de,
+        status: album.trang_thai,
+        customerApproved: Boolean(album.khach_da_nghiem_thu),
+        approvedAt: album.thoi_diem_nghiem_thu,
+        revisionNote: album.ghi_chu_sua_lai || null,
+        revisionCount: Number(album.so_lan_sua_lai || 0),
+        createdAt: album.ngay_tao,
         mediaToken,
         booking: bookingPayload,
         photos: photos.map((p) => ({
-          id: p.id,
-          watermarkUrl: p.watermark_url,
-          cleanUrl: p.clean_url ? `/api/photos/${p.id}/file` : null,
-          finalUrl: p.final_url ? `/api/photos/${p.id}/file` : null,
-          hasFinal: Boolean(p.final_url),
-          isSelected: Boolean(p.is_selected),
-          clientNote: p.client_note,
-          needsRevision: Boolean(p.needs_revision),
-          revisionNote: p.revision_note || null,
-          createdAt: p.created_at,
+          id: p.ma_anh,
+          watermarkUrl: p.anh_xem_truoc,
+          cleanUrl: p.anh_goc_bao_mat ? `/api/photos/${p.ma_anh}/file` : null,
+          finalUrl: p.anh_hau_ky_bao_mat ? `/api/photos/${p.ma_anh}/file` : null,
+          hasFinal: Boolean(p.anh_hau_ky_bao_mat),
+          isSelected: Boolean(p.da_duoc_chon),
+          clientNote: p.ghi_chu_khach,
+          needsRevision: Boolean(p.can_chinh_sua_lai),
+          revisionNote: p.ghi_chu_sua_lai || null,
+          createdAt: p.ngay_tao,
         })),
       },
     });
@@ -923,11 +972,11 @@ export async function addPhotosToAlbum(req, res) {
     }
 
     const [rows] = await pool.query(
-      `SELECT a.*, b.user_id, b.status AS booking_status, u.email AS user_email, u.full_name AS user_full_name
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN users u ON u.id = b.user_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.*, b.ma_nguoi_dung, b.trang_thai AS booking_status, u.email AS user_email, u.ho_ten AS user_full_name
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
@@ -950,16 +999,18 @@ export async function addPhotosToAlbum(req, res) {
     }
 
     await pool.query(
-      `INSERT INTO photos (id, album_id, watermark_url, clean_url, is_selected) VALUES ${placeholders.join(", ")}`,
+      `INSERT INTO anh_trong_bo (ma_anh, ma_bo_anh, anh_xem_truoc, anh_goc_bao_mat, da_duoc_chon) VALUES ${placeholders.join(", ")}`,
       values
     );
 
     const wasNotProofingYet = album.booking_status !== "CHO_DUYET_ANH";
     if (wasNotProofingYet && ["DA_COC", "DANG_CHUP"].includes(album.booking_status)) {
-      await pool.query(`UPDATE bookings SET status = 'CHO_DUYET_ANH' WHERE id = ?`, [album.booking_id]);
+      await pool.query(`UPDATE don_dat_lich SET trang_thai = 'CHO_DUYET_ANH' WHERE ma_don_dat_lich = ?`, [
+        album.ma_don_dat_lich,
+      ]);
     }
 
-    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ?`, [albumId]);
+    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM anh_trong_bo WHERE ma_bo_anh = ?`, [albumId]);
     const totalPhotos = Number(countRows[0]?.cnt || 0);
 
     if ((wasNotProofingYet || totalPhotos === photosData.length) && album.user_email) {
@@ -968,18 +1019,18 @@ export async function addPhotosToAlbum(req, res) {
         subject: `[Bơ Studio] Ảnh buổi chụp của bạn đã có sẵn trên cổng duyệt!`,
         html: getAlbumReadyForProofingEmail({
           customerName: album.user_full_name,
-          albumTitle: album.title,
+          albumTitle: album.tieu_de,
           photosCount: totalPhotos,
         }),
-      }).catch((err) =>console.warn("[Email Notice] Lỗi gửi mail duyệt ảnh:", err?.message));
+      }).catch((err) => console.warn("[Email Notice] Lỗi gửi mail duyệt ảnh:", err?.message));
     }
 
     emitNotification({
       recipientRole: "CUSTOMER",
-      recipientUserId: album.user_id,
+      recipientUserId: album.ma_nguoi_dung,
       type: "PHOTOS_UPLOADED",
       title: "Ảnh buổi chụp đã sẵn sàng",
-      message: `Studio vừa tải lên ${photosData.length} ảnh mới vào bộ ảnh "${album.title}". Mời bạn vào Cổng duyệt ảnh để xem và chọn ảnh chỉnh sửa!`,
+      message: `Studio vừa tải lên ${photosData.length} ảnh mới vào bộ ảnh "${album.tieu_de}". Mời bạn vào Cổng duyệt ảnh để xem và chọn ảnh chỉnh sửa!`,
       link: "/tai-khoan?tab=albums",
     });
 
@@ -998,12 +1049,11 @@ export async function deletePhotoFromAlbum(req, res) {
     const albumId = req.params.albumId || req.params.id;
     const { photoId } = req.params;
 
-    // CHỐNG IDOR CHÉO ALBUM (Mục 3.1): Bắt buộc kiểm tra cả photoId VÀ album_id khớp nhau
     const [rows] = await pool.query(
-      `SELECT ph.*, a.status AS album_status
-       FROM photos ph
-       INNER JOIN albums a ON a.id = ph.album_id
-       WHERE ph.id = ? AND ph.album_id = ? LIMIT 1`,
+      `SELECT ph.*, a.trang_thai AS album_status
+       FROM anh_trong_bo ph
+       INNER JOIN bo_anh a ON a.ma_bo_anh = ph.ma_bo_anh
+       WHERE ph.ma_anh = ? AND ph.ma_bo_anh = ? LIMIT 1`,
       [photoId, albumId]
     );
     const photo = rows[0];
@@ -1014,12 +1064,12 @@ export async function deletePhotoFromAlbum(req, res) {
       return res.status(400).json({ success: false, error: "Album đã hoàn tất bàn giao, không thể xóa ảnh." });
     }
 
-    await pool.query(`DELETE FROM photos WHERE id = ? AND album_id = ?`, [photoId, albumId]);
+    await pool.query(`DELETE FROM anh_trong_bo WHERE ma_anh = ? AND ma_bo_anh = ?`, [photoId, albumId]);
     await deleteMultipleUploadedFiles([
-      photo.watermark_url,
-      photo.original_watermark_url,
-      photo.clean_url,
-      photo.final_url,
+      photo.anh_xem_truoc,
+      photo.anh_goc_xem_truoc,
+      photo.anh_goc_bao_mat,
+      photo.anh_hau_ky_bao_mat,
     ]);
 
     return res.json({ success: true, message: "Đã xóa ảnh và dọn dẹp tệp tin thành công!" });
@@ -1048,11 +1098,24 @@ export async function updateAlbumStatus(req, res) {
       });
     }
 
-    const [rows] = await pool.query(`SELECT * FROM albums WHERE id = ? LIMIT 1`, [albumId]);
+    const [rows] = await pool.query(
+      `SELECT a.*, b.trang_thai AS booking_status
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
+      [albumId]
+    );
     const album = rows[0];
     if (!album) return res.status(404).json({ success: false, error: "Album không tồn tại." });
 
-    if (album.status === "HOAN_THANH") {
+    if (!["CHO_DUYET_ANH", "DANG_RETOUCH"].includes(album.booking_status)) {
+      return res.status(400).json({
+        success: false,
+        error: `Chỉ có thể chuyển trạng thái bộ ảnh khi đơn đặt lịch đang ở bước CHO_DUYET_ANH hoặc DANG_RETOUCH (hiện tại: ${album.booking_status}).`,
+      });
+    }
+
+    if (album.trang_thai === "HOAN_THANH") {
       return res.status(400).json({
         success: false,
         error: "Album đã hoàn tất bàn giao, không thể thay đổi trạng thái.",
@@ -1062,8 +1125,11 @@ export async function updateAlbumStatus(req, res) {
     const bookingStatus = status === "DANG_RETOUCH" ? "DANG_RETOUCH" : "CHO_DUYET_ANH";
 
     await withTransaction(async (conn) => {
-      await conn.query(`UPDATE albums SET status = ? WHERE id = ?`, [status, albumId]);
-      await conn.query(`UPDATE bookings SET status = ? WHERE id = ?`, [bookingStatus, album.booking_id]);
+      await conn.query(`UPDATE bo_anh SET trang_thai = ? WHERE ma_bo_anh = ?`, [status, albumId]);
+      await conn.query(`UPDATE don_dat_lich SET trang_thai = ? WHERE ma_don_dat_lich = ?`, [
+        bookingStatus,
+        album.ma_don_dat_lich,
+      ]);
     });
 
     recordAuditLog({
@@ -1071,7 +1137,7 @@ export async function updateAlbumStatus(req, res) {
       action: "UPDATE_ALBUM_STATUS",
       entityType: "ALBUM",
       entityId: albumId,
-      summary: `Chuyển trạng thái album "${album.title}" từ ${album.status} sang ${status}.`,
+      summary: `Chuyển trạng thái album "${album.tieu_de}" từ ${album.trang_thai} sang ${status}.`,
     });
 
     return res.json({ success: true, message: `Đã chuyển trạng thái album sang "${status}"!` });
@@ -1097,12 +1163,11 @@ export async function uploadRetouchedPhoto(req, res) {
       return res.status(400).json({ success: false, error: "Thiếu đường dẫn ảnh chỉnh sửa hợp lệ." });
     }
 
-    // CHỐNG IDOR CHÉO ALBUM (Mục 3.1): Xác minh bức ảnh thuộc đúng albumId đang được phép thao tác
     const [oldRows] = await pool.query(
-      `SELECT ph.final_url, ph.watermark_url, ph.original_watermark_url, ph.needs_revision, a.status AS album_status
-       FROM photos ph
-       INNER JOIN albums a ON a.id = ph.album_id
-       WHERE ph.id = ? AND ph.album_id = ? LIMIT 1`,
+      `SELECT ph.anh_hau_ky_bao_mat, ph.anh_xem_truoc, ph.anh_goc_xem_truoc, ph.can_chinh_sua_lai, a.trang_thai AS album_status
+       FROM anh_trong_bo ph
+       INNER JOIN bo_anh a ON a.ma_bo_anh = ph.ma_bo_anh
+       WHERE ph.ma_anh = ? AND ph.ma_bo_anh = ? LIMIT 1`,
       [photoId, albumId]
     );
     const oldPhoto = oldRows[0];
@@ -1117,85 +1182,82 @@ export async function uploadRetouchedPhoto(req, res) {
 
     await withTransaction(async (conn) => {
       if (watermarkPreviewUrl) {
-        // Giữ nguyên ảnh gốc có watermark ở original_watermark_url để khách so sánh Trước/Sau
         await conn.query(
-          `UPDATE photos
-           SET original_watermark_url = COALESCE(original_watermark_url, watermark_url),
-               final_url = ?,
-               watermark_url = ?,
-               needs_revision = 0,
-               revision_note = NULL
-           WHERE id = ? AND album_id = ?`,
+          `UPDATE anh_trong_bo
+           SET anh_goc_xem_truoc = COALESCE(anh_goc_xem_truoc, anh_xem_truoc),
+               anh_hau_ky_bao_mat = ?,
+               anh_xem_truoc = ?,
+               can_chinh_sua_lai = 0,
+               ghi_chu_sua_lai = NULL
+           WHERE ma_anh = ? AND ma_bo_anh = ?`,
           [finalUrl, watermarkPreviewUrl, photoId, albumId]
         );
       } else {
         await conn.query(
-          `UPDATE photos SET final_url = ?, needs_revision = 0, revision_note = NULL WHERE id = ? AND album_id = ?`,
+          `UPDATE anh_trong_bo SET anh_hau_ky_bao_mat = ?, can_chinh_sua_lai = 0, ghi_chu_sua_lai = NULL WHERE ma_anh = ? AND ma_bo_anh = ?`,
           [finalUrl, photoId, albumId]
         );
       }
 
       const [remRows] = await conn.query(
-        `SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ? AND needs_revision = 1`,
+        `SELECT COUNT(*) AS cnt FROM anh_trong_bo WHERE ma_bo_anh = ? AND can_chinh_sua_lai = 1`,
         [albumId]
       );
       remainingRevisions = Number(remRows[0]?.cnt || 0);
 
       if (remainingRevisions === 0) {
         await conn.query(
-          `UPDATE albums SET customer_approved = 0, approved_at = NULL, revision_note = NULL WHERE id = ?`,
+          `UPDATE bo_anh SET khach_da_nghiem_thu = 0, thoi_diem_nghiem_thu = NULL, ghi_chu_sua_lai = NULL WHERE ma_bo_anh = ?`,
           [albumId]
         );
       } else {
         await conn.query(
-          `UPDATE albums SET customer_approved = 0, approved_at = NULL, revision_note = ? WHERE id = ?`,
+          `UPDATE bo_anh SET khach_da_nghiem_thu = 0, thoi_diem_nghiem_thu = NULL, ghi_chu_sua_lai = ? WHERE ma_bo_anh = ?`,
           [`Còn ${remainingRevisions} bức ảnh khách yêu cầu chỉnh sửa lại.`, albumId]
         );
       }
     });
 
-    // Dọn dẹp file bản retouch cũ nếu bị thay thế (tuyệt đối KHÔNG xóa original_watermark_url để giữ so sánh Before/After)
     if (oldPhoto) {
       const filesToDelete = [];
-      if (oldPhoto.final_url && oldPhoto.final_url !== finalUrl) {
-        filesToDelete.push(oldPhoto.final_url);
+      if (oldPhoto.anh_hau_ky_bao_mat && oldPhoto.anh_hau_ky_bao_mat !== finalUrl) {
+        filesToDelete.push(oldPhoto.anh_hau_ky_bao_mat);
       }
       if (
-        oldPhoto.original_watermark_url &&
+        oldPhoto.anh_goc_xem_truoc &&
         watermarkPreviewUrl &&
-        oldPhoto.watermark_url &&
-        oldPhoto.watermark_url !== oldPhoto.original_watermark_url &&
-        oldPhoto.watermark_url !== watermarkPreviewUrl
+        oldPhoto.anh_xem_truoc &&
+        oldPhoto.anh_xem_truoc !== oldPhoto.anh_goc_xem_truoc &&
+        oldPhoto.anh_xem_truoc !== watermarkPreviewUrl
       ) {
-        filesToDelete.push(oldPhoto.watermark_url);
+        filesToDelete.push(oldPhoto.anh_xem_truoc);
       }
       if (filesToDelete.length > 0) {
         await deleteMultipleUploadedFiles(filesToDelete);
       }
     }
 
-    // Nếu ảnh này nằm trong vòng yêu cầu sửa lại và đã sửa xong TẤT CẢ ->tự gửi email mời khách nghiệm thu lại
-    if (oldPhoto?.needs_revision && remainingRevisions === 0) {
+    if (oldPhoto?.can_chinh_sua_lai && remainingRevisions === 0) {
       const [albumRows] = await pool.query(
-        `SELECT a.title, u.email AS user_email, u.full_name AS user_full_name,
-          (SELECT COUNT(*) FROM photos ph WHERE ph.album_id = a.id) AS photos_count
-         FROM albums a
-         INNER JOIN bookings b ON b.id = a.booking_id
-         INNER JOIN users u ON u.id = b.user_id
-         WHERE a.id = ? LIMIT 1`,
+        `SELECT a.tieu_de, u.email AS user_email, u.ho_ten AS user_full_name,
+          (SELECT COUNT(*) FROM anh_trong_bo ph WHERE ph.ma_bo_anh = a.ma_bo_anh) AS photos_count
+         FROM bo_anh a
+         INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+         INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+         WHERE a.ma_bo_anh = ? LIMIT 1`,
         [albumId]
       );
       const alb = albumRows[0];
       if (alb?.user_email) {
         sendStudioEmail({
           to: alb.user_email,
-          subject: `[Bơ Studio] Toàn bộ ảnh yêu cầu chỉnh sửa lại của "${alb.title}"đã sẵn sàng!`,
+          subject: `[Bơ Studio] Toàn bộ ảnh yêu cầu chỉnh sửa lại của "${alb.tieu_de}" đã sẵn sàng!`,
           html: getAlbumReadyForProofingEmail({
             customerName: alb.user_full_name,
-            albumTitle: `${alb.title} (Bản chỉnh sửa mới)`,
+            albumTitle: `${alb.tieu_de} (Bản chỉnh sửa mới)`,
             photosCount: Number(alb.photos_count || 0),
           }),
-        }).catch((err) =>console.warn("[Email Notice] Lỗi gửi mail nghiệm thu lại:", err?.message));
+        }).catch((err) => console.warn("[Email Notice] Lỗi gửi mail nghiệm thu lại:", err?.message));
       }
     }
 
@@ -1203,7 +1265,7 @@ export async function uploadRetouchedPhoto(req, res) {
       success: true,
       remainingRevisions,
       message:
-        oldPhoto?.needs_revision && remainingRevisions === 0
+        oldPhoto?.can_chinh_sua_lai && remainingRevisions === 0
           ? "Đã sửa xong toàn bộ ảnh theo yêu cầu và tự động gửi thông báo mời khách nghiệm thu lại!"
           : "Đã cập nhật ảnh chỉnh sửa (kèm bản duyệt có watermark) thành công!",
     });
@@ -1221,32 +1283,38 @@ export async function resolveAlbumRevision(req, res) {
   try {
     const { id: albumId } = req.params;
     const [rows] = await pool.query(
-      `SELECT a.*, u.email AS user_email, u.full_name AS user_full_name
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN users u ON u.id = b.user_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.*, u.email AS user_email, u.ho_ten AS user_full_name
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
     if (!album) return res.status(404).json({ success: false, error: "Album không tồn tại." });
+    if (album.trang_thai !== "DANG_RETOUCH") {
+      return res.status(400).json({
+        success: false,
+        error: `Chỉ có thể xác nhận hoàn tất chỉnh sửa khi album đang ở trạng thái DANG_RETOUCH (hiện tại: ${album.trang_thai}).`,
+      });
+    }
 
     await pool.query(
-      `UPDATE albums SET revision_note = NULL, customer_approved = 0, approved_at = NULL WHERE id = ?`,
+      `UPDATE bo_anh SET ghi_chu_sua_lai = NULL, khach_da_nghiem_thu = 0, thoi_diem_nghiem_thu = NULL WHERE ma_bo_anh = ?`,
       [albumId]
     );
 
     if (album.user_email) {
-      const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ?`, [albumId]);
+      const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM anh_trong_bo WHERE ma_bo_anh = ?`, [albumId]);
       sendStudioEmail({
         to: album.user_email,
-        subject: `[Bơ Studio] Bản chỉnh sửa mới của bộ ảnh "${album.title}"đã sẵn sàng nghiệm thu!`,
+        subject: `[Bơ Studio] Bản chỉnh sửa mới của bộ ảnh "${album.tieu_de}" đã sẵn sàng nghiệm thu!`,
         html: getAlbumReadyForProofingEmail({
           customerName: album.user_full_name,
-          albumTitle: `${album.title} (Bản chỉnh sửa lại)`,
+          albumTitle: `${album.tieu_de} (Bản chỉnh sửa lại)`,
           photosCount: Number(countRows[0]?.cnt || 0),
         }),
-      }).catch((err) =>console.warn("[Email Notice] Lỗi gửi mail nghiệm thu lại:", err?.message));
+      }).catch((err) => console.warn("[Email Notice] Lỗi gửi mail nghiệm thu lại:", err?.message));
     }
 
     return res.json({
@@ -1269,34 +1337,39 @@ export async function finalizeAlbum(req, res) {
     const confirmFullPaymentFlag = Boolean(req.body?.confirmFullPayment);
 
     const [rows] = await pool.query(
-      `SELECT a.*, b.user_id, b.is_fully_paid, b.total_price, b.paid_amount, u.email AS user_email, u.full_name AS user_full_name
-       FROM albums a
-       INNER JOIN bookings b ON b.id = a.booking_id
-       INNER JOIN users u ON u.id = b.user_id
-       WHERE a.id = ? LIMIT 1`,
+      `SELECT a.*, b.ma_nguoi_dung, b.trang_thai AS booking_status, b.da_thanh_toan_du, b.tong_tien, b.so_tien_da_tra, u.email AS user_email, u.ho_ten AS user_full_name
+       FROM bo_anh a
+       INNER JOIN don_dat_lich b ON b.ma_don_dat_lich = a.ma_don_dat_lich
+       INNER JOIN nguoi_dung u ON u.ma_nguoi_dung = b.ma_nguoi_dung
+       WHERE a.ma_bo_anh = ? LIMIT 1`,
       [albumId]
     );
     const album = rows[0];
     if (!album) return res.status(404).json({ success: false, error: "Album không tồn tại." });
 
-    if (album.status === "HOAN_THANH") {
+    if (["CHO_XAC_NHAN", "DA_HUY"].includes(album.booking_status)) {
+      return res.status(400).json({
+        success: false,
+        error: `Không thể bàn giao bộ ảnh khi đơn đặt lịch đang ở trạng thái "${album.booking_status}".`,
+      });
+    }
+
+    if (album.trang_thai === "HOAN_THANH") {
       return res.status(400).json({
         success: false,
         error: "Album này đã được hoàn tất bàn giao trước đó.",
       });
     }
 
-    // BẮT BUỘC NGHIỆM THU 2 CHIỀU: Khách hàng phải bấm "Tôi đã hài lòng" mới được bàn giao
-    if (!album.customer_approved) {
+    if (!album.khach_da_nghiem_thu) {
       return res.status(400).json({
         success: false,
         error: "Chưa thể bàn giao: Khách hàng chưa bấm 'Tôi đã hài lòng' xác nhận nghiệm thu trên Cổng duyệt ảnh.",
       });
     }
 
-    // Chặn bàn giao nếu vẫn còn ảnh đang bị gắn cờ yêu cầu sửa lại chưa xử lý
     const [pendingRevRows] = await pool.query(
-      `SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ? AND needs_revision = 1`,
+      `SELECT COUNT(*) AS cnt FROM anh_trong_bo WHERE ma_bo_anh = ? AND can_chinh_sua_lai = 1`,
       [albumId]
     );
     if (Number(pendingRevRows[0]?.cnt || 0) > 0) {
@@ -1307,7 +1380,7 @@ export async function finalizeAlbum(req, res) {
     }
 
     const isPaidEnough =
-      Boolean(album.is_fully_paid) && Number(album.paid_amount || 0) >= Number(album.total_price || 0);
+      Boolean(album.da_thanh_toan_du) && Number(album.so_tien_da_tra || 0) >= Number(album.tong_tien || 0);
 
     if (!isPaidEnough && !confirmFullPaymentFlag) {
       return res.status(400).json({
@@ -1318,44 +1391,56 @@ export async function finalizeAlbum(req, res) {
 
     await withTransaction(async (conn) => {
       await conn.query(
-        `UPDATE photos SET final_url = COALESCE(clean_url, watermark_url) WHERE album_id = ? AND final_url IS NULL`,
+        `UPDATE anh_trong_bo SET anh_hau_ky_bao_mat = COALESCE(anh_goc_bao_mat, anh_xem_truoc) WHERE ma_bo_anh = ? AND anh_hau_ky_bao_mat IS NULL`,
         [albumId]
       );
       await conn.query(
-        `UPDATE albums SET status = 'HOAN_THANH', revision_note = NULL WHERE id = ?`,
+        `UPDATE bo_anh SET trang_thai = 'HOAN_THANH', ghi_chu_sua_lai = NULL WHERE ma_bo_anh = ?`,
         [albumId]
       );
       if (!isPaidEnough && confirmFullPaymentFlag) {
         await conn.query(
-          `UPDATE bookings SET status = 'HOAN_THANH', paid_amount = total_price, is_fully_paid = 1, final_paid_at = NOW() WHERE id = ?`,
-          [album.booking_id]
+          `UPDATE don_dat_lich
+           SET trang_thai = 'HOAN_THANH',
+               so_tien_da_tra = tong_tien,
+               da_thanh_toan_du = 1,
+               trang_thai_coc = 'DA_QUYET_TOAN',
+               thoi_diem_quyet_toan = NOW()
+           WHERE ma_don_dat_lich = ?`,
+          [album.ma_don_dat_lich]
         );
       } else {
-        await conn.query(`UPDATE bookings SET status = 'HOAN_THANH' WHERE id = ?`, [album.booking_id]);
+        await conn.query(
+          `UPDATE don_dat_lich
+           SET trang_thai = 'HOAN_THANH',
+               trang_thai_coc = 'DA_QUYET_TOAN'
+           WHERE ma_don_dat_lich = ?`,
+          [album.ma_don_dat_lich]
+        );
       }
     });
 
-    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ?`, [albumId]);
+    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM anh_trong_bo WHERE ma_bo_anh = ?`, [albumId]);
     const photosCount = Number(countRows[0]?.cnt || 0);
 
     if (album.user_email) {
       sendStudioEmail({
         to: album.user_email,
-        subject: `[Bơ Studio] Bộ ảnh "${album.title}"đã hoàn thiện! Mời bạn tải ảnh chất lượng cao`,
+        subject: `[Bơ Studio] Bộ ảnh "${album.tieu_de}" đã hoàn thiện! Mời bạn tải ảnh chất lượng cao`,
         html: getAlbumCompletedEmail({
           customerName: album.user_full_name,
-          albumTitle: album.title,
+          albumTitle: album.tieu_de,
           photosCount,
         }),
-      }).catch((err) =>console.warn("[Email Notice] Lỗi gửi mail bàn giao:", err?.message));
+      }).catch((err) => console.warn("[Email Notice] Lỗi gửi mail bàn giao:", err?.message));
     }
 
     emitNotification({
       recipientRole: "CUSTOMER",
-      recipientUserId: album.user_id,
+      recipientUserId: album.ma_nguoi_dung,
       type: "ALBUM_FINALIZED",
       title: "Bộ ảnh đã hoàn tất bàn giao",
-      message: `Bộ ảnh "${album.title}" đã mở khóa toàn bộ ảnh chất lượng cao không watermark. Mời bạn vào tải về ngay!`,
+      message: `Bộ ảnh "${album.tieu_de}" đã mở khóa toàn bộ ảnh chất lượng cao không watermark. Mời bạn vào tải về ngay!`,
       link: "/tai-khoan?tab=albums",
     });
     recordAuditLog({
@@ -1363,7 +1448,7 @@ export async function finalizeAlbum(req, res) {
       action: "FINALIZE_ALBUM",
       entityType: "ALBUM",
       entityId: albumId,
-      summary: `Bàn giao hoàn tất album "${album.title}" (${photosCount} ảnh HQ)${confirmFullPaymentFlag ? " kèm quyết toán 100%" : ""}.`,
+      summary: `Bàn giao hoàn tất album "${album.tieu_de}" (${photosCount} ảnh HQ)${confirmFullPaymentFlag ? " kèm quyết toán 100%" : ""}.`,
     });
 
     return res.json({ success: true, message: "Đã hoàn tất bàn giao toàn bộ album cho khách hàng!" });

@@ -45,7 +45,12 @@ function AdminSidebarContent({ pathname, onCloseSidebar, onLogout }) {
             <div className="text-[10px] text-[#B8CABA] uppercase tracking-widest mt-0.5">Quản Trị Viên</div>
           </div>
         </Link>
-        <button type="button" onClick={onCloseSidebar} className="lg:hidden p-1 text-white/80 cursor-pointer">
+        <button
+          type="button"
+          onClick={onCloseSidebar}
+          aria-label="Đóng thanh điều hướng quản trị"
+          className="lg:hidden p-1 text-white/80 cursor-pointer"
+        >
           <X className="w-5 h-5" />
         </button>
       </div>
@@ -115,7 +120,12 @@ export default function AdminLayout() {
 
       {/* Mobile Sidebar Drawer */}
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Thanh điều hướng quản trị"
+          className="fixed inset-0 z-50 lg:hidden flex"
+        >
           <div className="w-64 h-full shadow-2xl">
             <AdminSidebarContent
               pathname={pathname}
@@ -133,6 +143,7 @@ export default function AdminLayout() {
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
+            aria-label="Mở thanh điều hướng quản trị"
             className="lg:hidden p-2 rounded-xl hover:bg-[#8B9E7B]/10 text-[#3E5C3B] cursor-pointer"
           >
             <Menu className="w-5 h-5" />

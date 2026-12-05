@@ -6,6 +6,7 @@
  */
 
 import { v4 as uuidv4 } from "uuid";
+import { verifyJwtAndLoadUser } from "../middlewares/auth.middleware.js";
 import { emitNotification, recordAuditLog } from "../utils/realtime.js";
 import { sendStudioEmail } from "../utils/email/index.js";
 import { validateFullName, validateEmail, validateVietnamPhone } from "../utils/validators.js";
@@ -24,6 +25,25 @@ function escapeHtml(str) {
  */
 export async function submitConsultation(req, res) {
   try {
+    // Chặn tài khoản nội bộ (ADMIN / PHOTOGRAPHER) tự gửi form tư vấn của khách hàng
+    const authHeader = req.headers.authorization || "";
+    if (authHeader.startsWith("Bearer ")) {
+      const token = authHeader.slice(7).trim();
+      if (token) {
+        try {
+          const session = await verifyJwtAndLoadUser(token);
+          if (session && ["ADMIN", "PHOTOGRAPHER"].includes(session.role)) {
+            return res.status(403).json({
+              success: false,
+              error: "Tài khoản nội bộ Studio (Quản trị viên / Nhiếp ảnh gia) không sử dụng biểu mẫu đăng ký tư vấn của khách hàng.",
+            });
+          }
+        } catch {
+          // Token hết hạn hoặc không hợp lệ -> xử lý như khách vãng lai bình thường
+        }
+      }
+    }
+
     const { fullName, phone, email, serviceName, conceptName, note, sourcePage, website } = req.body || {};
 
     // Honeypot chống bot spam: nếu trường ẩn bị điền, phản hồi thành công giả mà không tạo thông báo

@@ -1,6 +1,6 @@
 /**
  * @file backend/src/controllers/service.controller.js
- * @description RESTful API quản lý Gói Dịch vụ (kèm định mức ảnh retouch & phụ phí vượt định mức).
+ * @description RESTful API quản lý Gói Dịch vụ (bảng goi_dich_vu).
  */
 
 import { v4 as uuidv4 } from "uuid";
@@ -12,48 +12,48 @@ export async function getServices(req, res) {
   try {
     const [services] = await pool.query(
       `SELECT s.*,
-        (SELECT COUNT(*) FROM concepts c WHERE c.service_id = s.id) AS concepts_count,
-        (SELECT COUNT(*) FROM bookings b WHERE b.service_id = s.id) AS bookings_count,
-        (SELECT COUNT(*) FROM reviews r WHERE r.service_id = s.id) AS review_count,
-        (SELECT ROUND(AVG(r.service_rating), 1) FROM reviews r WHERE r.service_id = s.id) AS avg_rating
-       FROM services s
-       ORDER BY s.created_at ASC`
+        (SELECT COUNT(*) FROM chu_de_chup c WHERE c.ma_goi_dich_vu = s.ma_goi_dich_vu) AS concepts_count,
+        (SELECT COUNT(*) FROM don_dat_lich b WHERE b.ma_goi_dich_vu = s.ma_goi_dich_vu) AS bookings_count,
+        (SELECT COUNT(*) FROM danh_gia r WHERE r.ma_goi_dich_vu = s.ma_goi_dich_vu) AS review_count,
+        (SELECT ROUND(AVG(r.diem_dich_vu), 1) FROM danh_gia r WHERE r.ma_goi_dich_vu = s.ma_goi_dich_vu) AS avg_rating
+       FROM goi_dich_vu s
+       ORDER BY s.ngay_tao ASC`
     );
 
-    const [concepts] = await pool.query(`SELECT * FROM concepts ORDER BY created_at ASC`);
+    const [concepts] = await pool.query(`SELECT * FROM chu_de_chup ORDER BY ngay_tao ASC`);
 
     const conceptsByService = {};
     for (const c of concepts) {
-      if (!conceptsByService[c.service_id]) conceptsByService[c.service_id] = [];
-      conceptsByService[c.service_id].push({
-        id: c.id,
-        slug: c.slug || c.id,
-        serviceId: c.service_id,
-        name: c.name,
-        description: c.description,
-        location: c.location,
-        extraPrice: Number(c.extra_price),
-        imageUrl: c.image_url,
-        createdAt: c.created_at,
+      if (!conceptsByService[c.ma_goi_dich_vu]) conceptsByService[c.ma_goi_dich_vu] = [];
+      conceptsByService[c.ma_goi_dich_vu].push({
+        id: c.ma_chu_de_chup,
+        slug: c.duong_dan || c.ma_chu_de_chup,
+        serviceId: c.ma_goi_dich_vu,
+        name: c.ten_chu_de,
+        description: c.mo_ta,
+        location: c.dia_diem,
+        extraPrice: Number(c.phu_thu),
+        imageUrl: c.anh_minh_hoa,
+        createdAt: c.ngay_tao,
       });
     }
 
     const data = services.map((s) => ({
-      id: s.id,
-      slug: s.slug || s.id,
-      name: s.name,
-      description: s.description,
-      duration: s.duration,
-      basePrice: Number(s.base_price),
-      includedRetouchCount: Number(s.included_retouch_count ?? 10),
-      extraRetouchPrice: Number(s.extra_retouch_price ?? 50000),
-      imageUrl: s.image_url,
-      createdAt: s.created_at,
+      id: s.ma_goi_dich_vu,
+      slug: s.duong_dan || s.ma_goi_dich_vu,
+      name: s.ten_goi,
+      description: s.mo_ta,
+      duration: s.thoi_luong,
+      basePrice: Number(s.gia_co_ban),
+      includedRetouchCount: Number(s.so_anh_chinh_sua_mac_dinh ?? 10),
+      extraRetouchPrice: Number(s.phi_chinh_sua_them ?? 50000),
+      imageUrl: s.anh_bia,
+      createdAt: s.ngay_tao,
       conceptsCount: Number(s.concepts_count),
       bookingsCount: Number(s.bookings_count),
       reviewCount: Number(s.review_count || 0),
       avgRating: s.avg_rating ? Number(s.avg_rating) : 0,
-      concepts: conceptsByService[s.id] || [],
+      concepts: conceptsByService[s.ma_goi_dich_vu] || [],
     }));
 
     return res.json({ success: true, data });
@@ -68,45 +68,45 @@ export async function getServiceById(req, res) {
     const { id } = req.params;
     const [rows] = await pool.query(
       `SELECT s.*,
-        (SELECT COUNT(*) FROM reviews r WHERE r.service_id = s.id) AS review_count,
-        (SELECT ROUND(AVG(r.service_rating), 1) FROM reviews r WHERE r.service_id = s.id) AS avg_rating
-       FROM services s WHERE s.slug = ? OR s.id = ? LIMIT 1`,
+        (SELECT COUNT(*) FROM danh_gia r WHERE r.ma_goi_dich_vu = s.ma_goi_dich_vu) AS review_count,
+        (SELECT ROUND(AVG(r.diem_dich_vu), 1) FROM danh_gia r WHERE r.ma_goi_dich_vu = s.ma_goi_dich_vu) AS avg_rating
+       FROM goi_dich_vu s WHERE s.duong_dan = ? OR s.ma_goi_dich_vu = ? LIMIT 1`,
       [id, id]
     );
     const s = rows[0];
     if (!s) return res.status(404).json({ success: false, error: "Không tìm thấy gói dịch vụ." });
 
     const [concepts] = await pool.query(
-      `SELECT * FROM concepts WHERE service_id = ? ORDER BY created_at ASC`,
-      [s.id]
+      `SELECT * FROM chu_de_chup WHERE ma_goi_dich_vu = ? ORDER BY ngay_tao ASC`,
+      [s.ma_goi_dich_vu]
     );
 
     return res.json({
       success: true,
       data: {
-        id: s.id,
-        slug: s.slug || s.id,
-        name: s.name,
-        description: s.description,
-        duration: s.duration,
-        basePrice: Number(s.base_price),
-        includedRetouchCount: Number(s.included_retouch_count ?? 10),
-        extraRetouchPrice: Number(s.extra_retouch_price ?? 50000),
-        imageUrl: s.image_url,
+        id: s.ma_goi_dich_vu,
+        slug: s.duong_dan || s.ma_goi_dich_vu,
+        name: s.ten_goi,
+        description: s.mo_ta,
+        duration: s.thoi_luong,
+        basePrice: Number(s.gia_co_ban),
+        includedRetouchCount: Number(s.so_anh_chinh_sua_mac_dinh ?? 10),
+        extraRetouchPrice: Number(s.phi_chinh_sua_them ?? 50000),
+        imageUrl: s.anh_bia,
         reviewCount: Number(s.review_count || 0),
         avgRating: s.avg_rating ? Number(s.avg_rating) : 0,
-        createdAt: s.created_at,
+        createdAt: s.ngay_tao,
         concepts: concepts.map((c) => ({
-          id: c.id,
-          slug: c.slug || c.id,
-          serviceId: c.service_id,
-          serviceSlug: s.slug || s.id,
-          name: c.name,
-          description: c.description,
-          location: c.location,
-          extraPrice: Number(c.extra_price),
-          imageUrl: c.image_url,
-          createdAt: c.created_at,
+          id: c.ma_chu_de_chup,
+          slug: c.duong_dan || c.ma_chu_de_chup,
+          serviceId: c.ma_goi_dich_vu,
+          serviceSlug: s.duong_dan || s.ma_goi_dich_vu,
+          name: c.ten_chu_de,
+          description: c.mo_ta,
+          location: c.dia_diem,
+          extraPrice: Number(c.phu_thu),
+          imageUrl: c.anh_minh_hoa,
+          createdAt: c.ngay_tao,
         })),
       },
     });
@@ -128,9 +128,9 @@ export async function createService(req, res) {
 
     const id = uuidv4();
     const cleanName = String(name).trim();
-    const slug = await generateUniqueSlug(pool, "services", cleanName);
+    const slug = await generateUniqueSlug(pool, "goi_dich_vu", cleanName);
     await pool.query(
-      `INSERT INTO services (id, slug, name, description, duration, base_price, included_retouch_count, extra_retouch_price, image_url)
+      `INSERT INTO goi_dich_vu (ma_goi_dich_vu, duong_dan, ten_goi, mo_ta, thoi_luong, gia_co_ban, so_anh_chinh_sua_mac_dinh, phi_chinh_sua_them, anh_bia)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
@@ -161,13 +161,13 @@ export async function updateService(req, res) {
     const { id } = req.params;
     const { name, description, duration, basePrice, imageUrl, includedRetouchCount, extraRetouchPrice } = req.body;
 
-    const [oldRows] = await pool.query(`SELECT image_url FROM services WHERE id = ? LIMIT 1`, [id]);
+    const [oldRows] = await pool.query(`SELECT anh_bia FROM goi_dich_vu WHERE ma_goi_dich_vu = ? LIMIT 1`, [id]);
     if (oldRows.length === 0) return res.status(404).json({ success: false, error: "Dịch vụ không tồn tại." });
 
     const cleanName = String(name || "").trim();
-    const slug = await generateUniqueSlug(pool, "services", cleanName, id);
+    const slug = await generateUniqueSlug(pool, "goi_dich_vu", cleanName, id);
     await pool.query(
-      `UPDATE services SET slug = ?, name = ?, description = ?, duration = ?, base_price = ?, included_retouch_count = ?, extra_retouch_price = ?, image_url = ? WHERE id = ?`,
+      `UPDATE goi_dich_vu SET duong_dan = ?, ten_goi = ?, mo_ta = ?, thoi_luong = ?, gia_co_ban = ?, so_anh_chinh_sua_mac_dinh = ?, phi_chinh_sua_them = ?, anh_bia = ? WHERE ma_goi_dich_vu = ?`,
       [
         slug,
         cleanName,
@@ -181,11 +181,11 @@ export async function updateService(req, res) {
       ]
     );
 
-    if (oldRows[0].image_url && imageUrl && oldRows[0].image_url !== imageUrl) {
-      await deleteUploadedFile(oldRows[0].image_url);
+    if (oldRows[0].anh_bia && imageUrl && oldRows[0].anh_bia !== imageUrl) {
+      await deleteUploadedFile(oldRows[0].anh_bia);
     }
 
-    return res.json({ success: true, message: `Cập nhật dịch vụ "${String(name || "").trim()}"thành công!` });
+    return res.json({ success: true, message: `Cập nhật dịch vụ "${cleanName}" thành công!` });
   } catch (error) {
     console.error("Lỗi updateService:", error);
     return res.status(500).json({ success: false, error: "Lỗi khi cập nhật dịch vụ." });
@@ -195,20 +195,20 @@ export async function updateService(req, res) {
 export async function deleteService(req, res) {
   try {
     const { id } = req.params;
-    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM bookings WHERE service_id = ?`, [id]);
+    const [countRows] = await pool.query(`SELECT COUNT(*) AS cnt FROM don_dat_lich WHERE ma_goi_dich_vu = ?`, [id]);
     const bookingsCount = Number(countRows[0]?.cnt || 0);
 
-    if (bookingsCount >0) {
+    if (bookingsCount > 0) {
       return res.status(400).json({
         success: false,
         error: `Không thể xóa: Dịch vụ này đang gắn với ${bookingsCount} đơn đặt lịch trong hệ thống.`,
       });
     }
 
-    const [existing] = await pool.query(`SELECT image_url FROM services WHERE id = ? LIMIT 1`, [id]);
-    await pool.query(`DELETE FROM services WHERE id = ?`, [id]);
+    const [existing] = await pool.query(`SELECT anh_bia FROM goi_dich_vu WHERE ma_goi_dich_vu = ? LIMIT 1`, [id]);
+    await pool.query(`DELETE FROM goi_dich_vu WHERE ma_goi_dich_vu = ?`, [id]);
 
-    if (existing[0]?.image_url) await deleteUploadedFile(existing[0].image_url);
+    if (existing[0]?.anh_bia) await deleteUploadedFile(existing[0].anh_bia);
 
     return res.json({ success: true, message: "Đã xóa dịch vụ thành công." });
   } catch (error) {

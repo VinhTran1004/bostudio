@@ -48,14 +48,6 @@ export async function getCaptcha(req, res) {
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID || "");
 
 /**
- * Kiểm tra độ mạnh mật khẩu tối thiểu: >= 8 ký tự và chứa cả chữ cái lẫn chữ số.
- */
-function isStrongPassword(password) {
-  const s = String(password || "");
-  return s.length >= 8 && /[a-zA-Z]/.test(s) && /[0-9]/.test(s);
-}
-
-/**
  * POST /api/auth/login
  */
 export async function login(req, res) {
@@ -84,8 +76,8 @@ export async function login(req, res) {
     }
 
     const [rows] = await pool.query(
-      `SELECT id, email, password_hash, full_name, phone, role, auth_provider, avatar_url, created_at
-       FROM users WHERE email = ? LIMIT 1`,
+      `SELECT ma_nguoi_dung, email, mat_khau_ma_hoa, ho_ten, so_dien_thoai, vai_tro, nguon_dang_nhap, anh_dai_dien, ngay_tao
+       FROM nguoi_dung WHERE email = ? LIMIT 1`,
       [cleanEmail]
     );
 
@@ -102,15 +94,20 @@ export async function login(req, res) {
       });
     }
 
-    // Chặn lỗi bcrypt.compare(password, null) khi tài khoản được tạo bằng Google chưa có mật khẩu
-    if (!user.password_hash) {
-      return res.status(400).json({
+    // Chặn lỗi bcrypt.compare(password, null) nhưng trả 401 đồng nhất để không lộ tài khoản Google (MED-03)
+    if (!user.mat_khau_ma_hoa) {
+      const fails = recordLoginFailure(clientIp, cleanEmail);
+      const requireCaptcha = fails >= LOGIN_CAPTCHA_THRESHOLD;
+      return res.status(401).json({
         success: false,
-        error: "Tài khoản này được đăng ký bằng Google. Vui lòng chọn 'Tiếp tục với Google' để đăng nhập.",
+        requireCaptcha,
+        error: requireCaptcha
+          ? "Email hoặc mật khẩu không chính xác. Vui lòng nhập mã xác nhận bên dưới để tiếp tục."
+          : "Email hoặc mật khẩu không chính xác.",
       });
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash);
+    const isPasswordValid = await bcrypt.compare(password, user.mat_khau_ma_hoa);
     if (!isPasswordValid) {
       const fails = recordLoginFailure(clientIp, cleanEmail);
       const requireCaptcha = fails >= LOGIN_CAPTCHA_THRESHOLD;
@@ -126,19 +123,21 @@ export async function login(req, res) {
     clearLoginFailures(clientIp, cleanEmail);
 
     let photographerId = null;
-    if (user.role === "PHOTOGRAPHER") {
-      const [pRows] = await pool.query(`SELECT id FROM photographers WHERE user_id = ? LIMIT 1`, [user.id]);
-      photographerId = pRows[0]?.id || null;
+    if (user.vai_tro === "PHOTOGRAPHER") {
+      const [pRows] = await pool.query(`SELECT ma_nhiep_anh_gia FROM nhiep_anh_gia WHERE ma_nguoi_dung = ? LIMIT 1`, [
+        user.ma_nguoi_dung,
+      ]);
+      photographerId = pRows[0]?.ma_nhiep_anh_gia || null;
     }
 
     const userPayload = {
-      userId: user.id,
+      userId: user.ma_nguoi_dung,
       email: user.email,
-      fullName: user.full_name,
-      role: user.role,
-      phone: user.phone,
-      authProvider: user.auth_provider || "LOCAL",
-      avatarUrl: user.avatar_url || null,
+      fullName: user.ho_ten,
+      role: user.vai_tro,
+      phone: user.so_dien_thoai,
+      authProvider: user.nguon_dang_nhap || "LOCAL",
+      avatarUrl: user.anh_dai_dien || null,
       photographerId,
     };
 
@@ -148,9 +147,9 @@ export async function login(req, res) {
       success: true,
       token,
       user: {
-        id: user.id,
+        id: user.ma_nguoi_dung,
         ...userPayload,
-        createdAt: user.created_at,
+        createdAt: user.ngay_tao,
       },
     });
   } catch (error) {
@@ -219,11 +218,11 @@ export async function googleAuth(req, res) {
     const googleName = String(payload.name || cleanEmail.split("@")[0]).trim().slice(0, 100);
     const googleAvatar = payload.picture ? String(payload.picture).slice(0, 500) : null;
 
-    // Tìm user theo google_id hoặc email
+    // Tìm user theo ma_google hoặc email
     const [existingRows] = await pool.query(
-      `SELECT id, email, full_name, phone, role, google_id, auth_provider, avatar_url, created_at
-       FROM users
-       WHERE google_id = ? OR email = ?
+      `SELECT ma_nguoi_dung, email, ho_ten, so_dien_thoai, vai_tro, ma_google, nguon_dang_nhap, anh_dai_dien, ngay_tao
+       FROM nguoi_dung
+       WHERE ma_google = ? OR email = ?
        LIMIT 1`,
       [googleId, cleanEmail]
     );
@@ -235,48 +234,48 @@ export async function googleAuth(req, res) {
       // Trường hợp 1: Đăng ký tài khoản mới bằng Google
       const newId = uuidv4();
       await pool.query(
-        `INSERT INTO users (id, email, password_hash, full_name, phone, role, google_id, auth_provider, avatar_url)
+        `INSERT INTO nguoi_dung (ma_nguoi_dung, email, mat_khau_ma_hoa, ho_ten, so_dien_thoai, vai_tro, ma_google, nguon_dang_nhap, anh_dai_dien)
          VALUES (?, ?, NULL, ?, NULL, 'CUSTOMER', ?, 'GOOGLE', ?)`,
         [newId, cleanEmail, googleName, googleId, googleAvatar]
       );
 
       user = {
-        id: newId,
+        ma_nguoi_dung: newId,
         email: cleanEmail,
-        full_name: googleName,
-        phone: null,
-        role: "CUSTOMER",
-        auth_provider: "GOOGLE",
-        avatar_url: googleAvatar,
-        created_at: new Date().toISOString(),
+        ho_ten: googleName,
+        so_dien_thoai: null,
+        vai_tro: "CUSTOMER",
+        nguon_dang_nhap: "GOOGLE",
+        anh_dai_dien: googleAvatar,
+        ngay_tao: new Date().toISOString(),
       };
       isNewUser = true;
     } else {
-      // Trường hợp 2: Đã có tài khoản -> liên kết google_id & cập nhật avatar nếu chưa có
-      if (["ADMIN", "PHOTOGRAPHER"].includes(user.role)) {
+      // Trường hợp 2: Đã có tài khoản -> liên kết ma_google & cập nhật ảnh đại diện nếu chưa có
+      if (["ADMIN", "PHOTOGRAPHER"].includes(user.vai_tro)) {
         return res.status(403).json({
           success: false,
           error: "Tài khoản nội bộ Studio (Admin / Nhiếp ảnh gia) chỉ hỗ trợ đăng nhập bằng mật khẩu để đảm bảo bảo mật.",
         });
       }
 
-      if (!user.google_id || (!user.avatar_url && googleAvatar)) {
+      if (!user.ma_google || (!user.anh_dai_dien && googleAvatar)) {
         await pool.query(
-          `UPDATE users SET google_id = COALESCE(google_id, ?), avatar_url = COALESCE(avatar_url, ?) WHERE id = ?`,
-          [googleId, googleAvatar, user.id]
+          `UPDATE nguoi_dung SET ma_google = COALESCE(ma_google, ?), anh_dai_dien = COALESCE(anh_dai_dien, ?) WHERE ma_nguoi_dung = ?`,
+          [googleId, googleAvatar, user.ma_nguoi_dung]
         );
-        user.avatar_url = user.avatar_url || googleAvatar;
+        user.anh_dai_dien = user.anh_dai_dien || googleAvatar;
       }
     }
 
     const userPayload = {
-      userId: user.id,
+      userId: user.ma_nguoi_dung,
       email: user.email,
-      fullName: user.full_name,
-      role: user.role,
-      phone: user.phone,
-      authProvider: user.auth_provider || "GOOGLE",
-      avatarUrl: user.avatar_url || null,
+      fullName: user.ho_ten,
+      role: user.vai_tro,
+      phone: user.so_dien_thoai,
+      authProvider: user.nguon_dang_nhap || "GOOGLE",
+      avatarUrl: user.anh_dai_dien || null,
     };
 
     const token = signToken(userPayload);
@@ -286,9 +285,9 @@ export async function googleAuth(req, res) {
       isNewUser,
       token,
       user: {
-        id: user.id,
+        id: user.ma_nguoi_dung,
         ...userPayload,
-        createdAt: user.created_at,
+        createdAt: user.ngay_tao,
       },
     });
   } catch (error) {
@@ -339,7 +338,7 @@ export async function register(req, res) {
     }
 
     const cleanEmail = emailCheck.value;
-    const [existing] = await pool.query(`SELECT id FROM users WHERE email = ? LIMIT 1`, [cleanEmail]);
+    const [existing] = await pool.query(`SELECT ma_nguoi_dung FROM nguoi_dung WHERE email = ? LIMIT 1`, [cleanEmail]);
     if (existing.length > 0) {
       return res.status(409).json({
         success: false,
@@ -354,7 +353,7 @@ export async function register(req, res) {
     const cleanPhone = phoneCheck.value;
 
     await pool.query(
-      `INSERT INTO users (id, email, password_hash, full_name, phone, role, auth_provider)
+      `INSERT INTO nguoi_dung (ma_nguoi_dung, email, mat_khau_ma_hoa, ho_ten, so_dien_thoai, vai_tro, nguon_dang_nhap)
        VALUES (?, ?, ?, ?, ?, 'CUSTOMER', 'LOCAL')`,
       [newId, cleanEmail, passwordHash, cleanName, cleanPhone]
     );
@@ -392,8 +391,8 @@ export async function register(req, res) {
 export async function getMe(req, res) {
   try {
     const [rows] = await pool.query(
-      `SELECT id, email, full_name, phone, role, auth_provider, avatar_url, password_hash IS NOT NULL AS has_password, created_at
-       FROM users WHERE id = ? LIMIT 1`,
+      `SELECT ma_nguoi_dung, email, ho_ten, so_dien_thoai, vai_tro, nguon_dang_nhap, anh_dai_dien, mat_khau_ma_hoa IS NOT NULL AS has_password, ngay_tao
+       FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1`,
       [req.user.userId]
     );
 
@@ -403,25 +402,27 @@ export async function getMe(req, res) {
     }
 
     let photographerId = null;
-    if (user.role === "PHOTOGRAPHER") {
-      const [pRows] = await pool.query(`SELECT id FROM photographers WHERE user_id = ? LIMIT 1`, [user.id]);
-      photographerId = pRows[0]?.id || null;
+    if (user.vai_tro === "PHOTOGRAPHER") {
+      const [pRows] = await pool.query(`SELECT ma_nhiep_anh_gia FROM nhiep_anh_gia WHERE ma_nguoi_dung = ? LIMIT 1`, [
+        user.ma_nguoi_dung,
+      ]);
+      photographerId = pRows[0]?.ma_nhiep_anh_gia || null;
     }
 
     return res.json({
       success: true,
       user: {
-        id: user.id,
-        userId: user.id,
+        id: user.ma_nguoi_dung,
+        userId: user.ma_nguoi_dung,
         email: user.email,
-        fullName: user.full_name,
-        phone: user.phone,
-        role: user.role,
-        authProvider: user.auth_provider || "LOCAL",
-        avatarUrl: user.avatar_url || null,
+        fullName: user.ho_ten,
+        phone: user.so_dien_thoai,
+        role: user.vai_tro,
+        authProvider: user.nguon_dang_nhap || "LOCAL",
+        avatarUrl: user.anh_dai_dien || null,
         hasPassword: Boolean(user.has_password),
         photographerId,
-        createdAt: user.created_at,
+        createdAt: user.ngay_tao,
       },
     });
   } catch (error) {
@@ -437,7 +438,7 @@ export async function updateProfile(req, res) {
   try {
     const userId = req.user.userId;
     const [rows] = await pool.query(
-      `SELECT id, email, role, auth_provider, avatar_url FROM users WHERE id = ? LIMIT 1`,
+      `SELECT ma_nguoi_dung, email, vai_tro, nguon_dang_nhap, anh_dai_dien FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1`,
       [userId]
     );
     const targetUser = rows[0];
@@ -445,7 +446,7 @@ export async function updateProfile(req, res) {
     if (!targetUser) {
       return res.status(404).json({ success: false, error: "Tài khoản người dùng không tồn tại." });
     }
-    if (targetUser.role === "ADMIN") {
+    if (targetUser.vai_tro === "ADMIN") {
       return res.status(403).json({
         success: false,
         error: "Tài khoản Quản trị viên (Admin) được thiết lập cố định bảo mật, không thể chỉnh sửa thông tin.",
@@ -464,22 +465,28 @@ export async function updateProfile(req, res) {
     const fullName = nameCheck.value;
     const phone = phoneCheck.value;
 
-    await pool.query(`UPDATE users SET full_name = ?, phone = ? WHERE id = ?`, [fullName, phone, userId]);
+    await pool.query(`UPDATE nguoi_dung SET ho_ten = ?, so_dien_thoai = ? WHERE ma_nguoi_dung = ?`, [
+      fullName,
+      phone,
+      userId,
+    ]);
 
     let photographerId = null;
-    if (targetUser.role === "PHOTOGRAPHER") {
-      const [pRows] = await pool.query(`SELECT id FROM photographers WHERE user_id = ? LIMIT 1`, [userId]);
-      photographerId = pRows[0]?.id || null;
+    if (targetUser.vai_tro === "PHOTOGRAPHER") {
+      const [pRows] = await pool.query(`SELECT ma_nhiep_anh_gia FROM nhiep_anh_gia WHERE ma_nguoi_dung = ? LIMIT 1`, [
+        userId,
+      ]);
+      photographerId = pRows[0]?.ma_nhiep_anh_gia || null;
     }
 
     const userPayload = {
       userId,
       email: targetUser.email,
       fullName,
-      role: targetUser.role,
+      role: targetUser.vai_tro,
       phone,
-      authProvider: targetUser.auth_provider || "LOCAL",
-      avatarUrl: targetUser.avatar_url || null,
+      authProvider: targetUser.nguon_dang_nhap || "LOCAL",
+      avatarUrl: targetUser.anh_dai_dien || null,
       photographerId,
     };
     const token = signToken(userPayload);
@@ -504,13 +511,15 @@ export async function changePassword(req, res) {
     const userId = req.user.userId;
     const { currentPassword, newPassword, confirmPassword } = req.body;
 
-    const [rows] = await pool.query(`SELECT id, password_hash FROM users WHERE id = ? LIMIT 1`, [userId]);
+    const [rows] = await pool.query(`SELECT ma_nguoi_dung, mat_khau_ma_hoa FROM nguoi_dung WHERE ma_nguoi_dung = ? LIMIT 1`, [
+      userId,
+    ]);
     const user = rows[0];
     if (!user) {
       return res.status(404).json({ success: false, error: "Tài khoản không tồn tại." });
     }
 
-    if (!user.password_hash) {
+    if (!user.mat_khau_ma_hoa) {
       return res.status(400).json({
         success: false,
         error: "Tài khoản này đang đăng nhập bằng Google nên không cần đổi mật khẩu trên hệ thống.",
@@ -520,10 +529,11 @@ export async function changePassword(req, res) {
     if (!currentPassword || !newPassword || !confirmPassword) {
       return res.status(400).json({ success: false, error: "Vui lòng nhập đầy đủ các trường mật khẩu." });
     }
-    if (!isStrongPassword(newPassword)) {
+    const passwordCheck = validateStrongPassword(newPassword);
+    if (!passwordCheck.valid) {
       return res.status(400).json({
         success: false,
-        error: "Mật khẩu mới phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.",
+        error: passwordCheck.error,
       });
     }
     if (newPassword !== confirmPassword) {
@@ -533,7 +543,7 @@ export async function changePassword(req, res) {
       return res.status(400).json({ success: false, error: "Mật khẩu mới không được trùng với mật khẩu hiện tại." });
     }
 
-    const isValid = await bcrypt.compare(currentPassword, user.password_hash);
+    const isValid = await bcrypt.compare(currentPassword, user.mat_khau_ma_hoa);
     if (!isValid) {
       return res.status(400).json({ success: false, error: "Mật khẩu hiện tại không chính xác." });
     }
@@ -541,25 +551,30 @@ export async function changePassword(req, res) {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(newPassword, salt);
     await pool.query(
-      `UPDATE users SET password_hash = ?, password_changed_at = NOW(3) WHERE id = ?`,
+      `UPDATE nguoi_dung SET mat_khau_ma_hoa = ?, thoi_diem_doi_mat_khau = NOW(3) WHERE ma_nguoi_dung = ?`,
       [passwordHash, userId]
     );
 
     // Cấp JWT mới cho phiên hiện tại trong khi mọi JWT cũ trên thiết bị khác bị thu hồi tức thì
     const [freshRows] = await pool.query(
-      `SELECT id, email, full_name, phone, role, auth_provider, avatar_url FROM users WHERE id = ? LIMIT 1`,
+      `SELECT u.ma_nguoi_dung, u.email, u.ho_ten, u.so_dien_thoai, u.vai_tro, u.nguon_dang_nhap, u.anh_dai_dien,
+              p.ma_nhiep_anh_gia AS photographer_id
+       FROM nguoi_dung u
+       LEFT JOIN nhiep_anh_gia p ON p.ma_nguoi_dung = u.ma_nguoi_dung
+       WHERE u.ma_nguoi_dung = ? LIMIT 1`,
       [userId]
     );
     const fresh = freshRows[0];
     const freshToken = fresh
       ? signToken({
-          userId: fresh.id,
+          userId: fresh.ma_nguoi_dung,
           email: fresh.email,
-          fullName: fresh.full_name,
-          role: fresh.role,
-          phone: fresh.phone,
-          authProvider: fresh.auth_provider || "LOCAL",
-          avatarUrl: fresh.avatar_url || null,
+          fullName: fresh.ho_ten,
+          role: fresh.vai_tro,
+          phone: fresh.so_dien_thoai,
+          authProvider: fresh.nguon_dang_nhap || "LOCAL",
+          avatarUrl: fresh.anh_dai_dien || null,
+          ...(fresh.photographer_id ? { photographerId: fresh.photographer_id } : {}),
         })
       : null;
 
@@ -614,21 +629,21 @@ export async function forgotPassword(req, res) {
       "Nếu email tồn tại trong hệ thống, Bơ Studio đã gửi hướng dẫn khôi phục mật khẩu tới hộp thư của bạn.";
 
     const [rows] = await pool.query(
-      `SELECT id, email, full_name, role, password_hash FROM users WHERE email = ? LIMIT 1`,
+      `SELECT ma_nguoi_dung, email, ho_ten, vai_tro, mat_khau_ma_hoa FROM nguoi_dung WHERE email = ? LIMIT 1`,
       [cleanEmail]
     );
     const user = rows[0];
 
-    if (!user || user.role === "ADMIN") {
+    if (!user || user.vai_tro === "ADMIN") {
       return res.json({ success: true, message: neutralMessage });
     }
 
-    // Hướng A: Tài khoản thuần Google (chưa có password_hash) -> gửi email nhắc đăng nhập bằng Google
-    if (!user.password_hash) {
+    // Hướng A: Tài khoản thuần Google (chưa có mat_khau_ma_hoa) -> gửi email nhắc đăng nhập bằng Google
+    if (!user.mat_khau_ma_hoa) {
       sendStudioEmail({
         to: user.email,
         subject: "[Bơ Studio] Hướng dẫn đăng nhập tài khoản Google của bạn",
-        html: getGoogleAccountResetNoticeEmail({ fullName: user.full_name }),
+        html: getGoogleAccountResetNoticeEmail({ fullName: user.ho_ten }),
       }).catch((err) => console.warn("[Email Notice] Lỗi gửi mail nhắc Google:", err?.message));
 
       return res.json({ success: true, message: neutralMessage });
@@ -640,14 +655,14 @@ export async function forgotPassword(req, res) {
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
     await pool.query(
-      `UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?`,
-      [otpHash, expiresAt, user.id]
+      `UPDATE nguoi_dung SET ma_otp_khoi_phuc = ?, han_otp_khoi_phuc = ? WHERE ma_nguoi_dung = ?`,
+      [otpHash, expiresAt, user.ma_nguoi_dung]
     );
 
     const mailRes = await sendStudioEmail({
       to: user.email,
       subject: `[Bơ Studio] Mã xác thực khôi phục mật khẩu: ${otp}`,
-      html: getPasswordResetOtpEmail({ fullName: user.full_name, otp, expiresMinutes: 15 }),
+      html: getPasswordResetOtpEmail({ fullName: user.ho_ten, otp, expiresMinutes: 15 }),
       text: `Mã OTP khôi phục mật khẩu Bơ Studio của bạn là: ${otp} (có hiệu lực trong 15 phút).`,
     });
 
@@ -685,10 +700,11 @@ export async function resetPassword(req, res) {
         error: "Mã OTP phải gồm đúng 6 chữ số.",
       });
     }
-    if (!isStrongPassword(newPassword)) {
+    const passwordCheck = validateStrongPassword(newPassword);
+    if (!passwordCheck.valid) {
       return res.status(400).json({
         success: false,
-        error: "Mật khẩu mới phải có ít nhất 8 ký tự, bao gồm cả chữ cái và chữ số.",
+        error: passwordCheck.error,
       });
     }
     if (newPassword !== confirmPassword) {
@@ -699,18 +715,18 @@ export async function resetPassword(req, res) {
     }
 
     const [rows] = await pool.query(
-      `SELECT id, email, full_name, role, reset_token_hash, reset_token_expires
-       FROM users WHERE email = ? LIMIT 1`,
+      `SELECT ma_nguoi_dung, email, ho_ten, vai_tro, ma_otp_khoi_phuc, han_otp_khoi_phuc
+       FROM nguoi_dung WHERE email = ? LIMIT 1`,
       [cleanEmail]
     );
     const user = rows[0];
 
     if (
       !user ||
-      user.role === "ADMIN" ||
-      !user.reset_token_hash ||
-      !user.reset_token_expires ||
-      new Date(user.reset_token_expires).getTime() <= Date.now()
+      user.vai_tro === "ADMIN" ||
+      !user.ma_otp_khoi_phuc ||
+      !user.han_otp_khoi_phuc ||
+      new Date(user.han_otp_khoi_phuc).getTime() <= Date.now()
     ) {
       return res.status(400).json({
         success: false,
@@ -720,34 +736,51 @@ export async function resetPassword(req, res) {
 
     const providedHash = hashResetOtp(user.email, cleanOtp);
     const bufA = Buffer.from(providedHash);
-    const bufB = Buffer.from(user.reset_token_hash);
+    const bufB = Buffer.from(user.ma_otp_khoi_phuc);
     const isMatch = bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
 
     if (!isMatch) {
+      const prevFails = (globalThis.__boOtpFailMap?.get(cleanEmail) || 0) + 1;
+      if (!globalThis.__boOtpFailMap) globalThis.__boOtpFailMap = new Map();
+      globalThis.__boOtpFailMap.set(cleanEmail, prevFails);
+
+      if (prevFails >= 5) {
+        globalThis.__boOtpFailMap.delete(cleanEmail);
+        await pool.query(
+          `UPDATE nguoi_dung SET ma_otp_khoi_phuc = NULL, han_otp_khoi_phuc = NULL WHERE ma_nguoi_dung = ?`,
+          [user.ma_nguoi_dung]
+        );
+        return res.status(400).json({
+          success: false,
+          error: "Bạn đã nhập sai OTP quá 5 lần. Mã OTP đã bị hủy, vui lòng yêu cầu gửi lại mã mới.",
+        });
+      }
+
       return res.status(400).json({
         success: false,
-        error: "Mã OTP không chính xác. Vui lòng kiểm tra lại hộp thư của bạn.",
+        error: `Mã OTP không chính xác (còn ${5 - prevFails} lần thử). Vui lòng kiểm tra lại hộp thư của bạn.`,
       });
     }
+    globalThis.__boOtpFailMap?.delete(cleanEmail);
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(newPassword, salt);
 
     await pool.query(
-      `UPDATE users
-       SET password_hash = ?,
-           password_changed_at = NOW(3),
-           reset_token_hash = NULL,
-           reset_token_expires = NULL
-       WHERE id = ?`,
-      [passwordHash, user.id]
+      `UPDATE nguoi_dung
+       SET mat_khau_ma_hoa = ?,
+           thoi_diem_doi_mat_khau = NOW(3),
+           ma_otp_khoi_phuc = NULL,
+           han_otp_khoi_phuc = NULL
+       WHERE ma_nguoi_dung = ?`,
+      [passwordHash, user.ma_nguoi_dung]
     );
 
     recordAuditLog({
-      actor: { userId: user.id, fullName: user.full_name, role: user.role },
+      actor: { userId: user.ma_nguoi_dung, fullName: user.ho_ten, role: user.vai_tro },
       action: "RESET_PASSWORD",
       entityType: "USER",
-      entityId: user.id,
+      entityId: user.ma_nguoi_dung,
       summary: `Đặt lại mật khẩu thành công qua OTP email và thu hồi các phiên đăng nhập cũ.`,
     });
 

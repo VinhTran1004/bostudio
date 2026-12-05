@@ -7,6 +7,8 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
+
+process.env.JWT_SECRET = process.env.JWT_SECRET || "unit-test-jwt-secret-bo-studio";
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs/promises";

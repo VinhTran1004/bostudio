@@ -61,24 +61,32 @@ export default function AdminCreateBookingModal({ photographers = [], onClose, o
   }, []);
 
   useEffect(() => {
-    if (!bookingDate) return;
+    if (!bookingDate) return undefined;
+    const controller = new AbortController();
     axiosClient
-      .get("/api/photographers/leaves", { params: { date: bookingDate } })
+      .get("/api/photographers/leaves", {
+        params: { date: bookingDate },
+        signal: controller.signal,
+      })
       .then((res) => {
         const ids = res.data?.photographerIds || [];
         setOnLeaveIds(ids);
-        if (photographerId !== "auto" && ids.includes(photographerId)) {
-          setPhotographerId("auto");
-        }
+        setPhotographerId((prev) => (prev !== "auto" && ids.includes(prev) ? "auto" : prev));
       })
-      .catch(() => setOnLeaveIds([]));
-  }, [bookingDate, photographerId]);
+      .catch((err) => {
+        if (err?.name !== "CanceledError" && err?.code !== "ERR_CANCELED") {
+          setOnLeaveIds([]);
+        }
+      });
+    return () => controller.abort();
+  }, [bookingDate]);
 
   useEffect(() => {
     if (!bookingDate || !photographerId) {
       setBookedSlots([]);
-      return;
+      return undefined;
     }
+    const controller = new AbortController();
     axiosClient
       .get("/api/bookings/booked-slots", {
         params: {
@@ -86,14 +94,20 @@ export default function AdminCreateBookingModal({ photographers = [], onClose, o
           date: bookingDate,
           conceptId: conceptId || undefined,
         },
+        signal: controller.signal,
       })
       .then((res) => {
         const slots = res.data?.data || [];
         setBookedSlots(slots);
-        if (slots.includes(timeSlot)) setTimeSlot("");
+        setTimeSlot((prev) => (slots.includes(prev) ? "" : prev));
       })
-      .catch(() => setBookedSlots([]));
-  }, [bookingDate, photographerId, conceptId, timeSlot]);
+      .catch((err) => {
+        if (err?.name !== "CanceledError" && err?.code !== "ERR_CANCELED") {
+          setBookedSlots([]);
+        }
+      });
+    return () => controller.abort();
+  }, [bookingDate, photographerId, conceptId]);
 
   const selectedService = services.find((s) => s.id === serviceId);
   const concepts = selectedService?.concepts || [];

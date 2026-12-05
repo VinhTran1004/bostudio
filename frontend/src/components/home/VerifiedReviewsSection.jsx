@@ -7,30 +7,36 @@ export default function VerifiedReviewsSection({ reviews = [], loading = false }
       : "5.0";
 
   return (
-    <section className="bg-[#F4F1EA] py-20 lg:py-24">
+    <section
+      aria-labelledby="reviews-heading"
+      className="bg-studio-cream border-y border-studio-border py-20 lg:py-26"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8B9E7B] mb-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-studio-dark mb-2.5">
               Phản Hồi Xác Thực
             </p>
             <h2
-              className="text-3xl sm:text-4xl lg:text-[42px] font-bold text-[#1E231D]"
-              style={{ fontFamily: "'Playfair Display', serif" }}
+              id="reviews-heading"
+              className="font-serif text-3xl sm:text-4xl lg:text-[42px] font-bold text-studio-text leading-tight"
             >
               Khách Hàng Nói Gì Sau Buổi Chụp
             </h2>
           </div>
 
-          <div className="inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-white border border-[#DDD8CC] self-start md:self-auto">
-            <div className="flex items-center gap-0.5">
+          <div
+            className="inline-flex items-center gap-3.5 px-5 py-3.5 rounded-2xl bg-studio-surface border border-studio-border self-start md:self-auto shadow-2xs"
+            aria-label={`Điểm trung bình ${avgScore} trên 5 sao`}
+          >
+            <div className="flex items-center gap-0.5" aria-hidden="true">
               {[1, 2, 3, 4, 5].map((n) => (
-                <Star key={n} className="w-4 h-4 fill-amber-400 text-amber-400" />
+                <Star key={n} className="w-4 h-4 fill-amber-500 text-amber-500" />
               ))}
             </div>
-            <div className="text-xs">
-              <span className="font-bold text-[#1E231D] text-sm">{avgScore} / 5.0</span>
-              <span className="text-[#8C9488] ml-1.5">
+            <div className="text-xs sm:text-sm">
+              <span className="font-bold text-studio-text">{avgScore} / 5.0</span>
+              <span className="text-studio-muted ml-1.5">
                 ({reviews.length > 0 ? `${reviews.length} đánh giá xác thực` : "100% từ đơn hoàn thành"})
               </span>
             </div>
@@ -38,68 +44,77 @@ export default function VerifiedReviewsSection({ reviews = [], loading = false }
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6" aria-busy="true">
             {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className="bg-white rounded-2xl p-6 border border-[#DDD8CC] animate-pulse space-y-4"
+                className="bg-studio-surface rounded-2xl p-6 border border-studio-border animate-pulse space-y-4"
               >
-                <div className="h-4 w-1/2 bg-[#F4F1EA] rounded" />
-                <div className="h-16 bg-[#F4F1EA] rounded" />
-                <div className="h-3 w-2/3 bg-[#F4F1EA] rounded" />
+                <div className="h-4 w-1/2 bg-studio-cream rounded" />
+                <div className="h-20 bg-studio-cream-soft rounded" />
+                <div className="h-4 w-2/3 bg-studio-cream rounded" />
               </div>
             ))}
           </div>
         ) : reviews.length === 0 ? (
-          <div className="bg-white rounded-2xl p-10 border border-[#DDD8CC] text-center text-sm text-[#4F564D]">
+          <div className="bg-studio-surface rounded-2xl p-10 border border-studio-border text-center text-sm sm:text-base text-studio-muted">
             Mọi đánh giá trên hệ thống đều được xác thực tự động từ khách hàng đã hoàn tất buổi chụp tại Bơ Studio.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {reviews.slice(0, 4).map((rev) => (
-              <article
-                key={rev.id}
-                className="bg-white rounded-2xl p-6 border border-[#DDD8CC] flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-all duration-200"
-              >
-                <div className="space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-0.5">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <Star
-                          key={n}
-                          className={`w-3.5 h-3.5 ${
-                            n <= Number(rev.serviceRating || 5)
-                              ? "fill-amber-400 text-amber-400"
-                              : "text-neutral-300"
-                          }`}
-                        />
-                      ))}
+            {reviews.slice(0, 4).map((rev) => {
+              const rating = Number(rev.serviceRating || 5);
+              return (
+                <article
+                  key={rev.id}
+                  className="bg-studio-surface rounded-2xl p-6 border border-studio-border flex flex-col justify-between gap-5 hover:border-studio-primary hover:-translate-y-0.5 hover:shadow-sm transition-all duration-200"
+                >
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div
+                        className="flex items-center gap-0.5"
+                        aria-label={`Đánh giá ${rating} trên 5 sao`}
+                      >
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            aria-hidden="true"
+                            className={`w-4 h-4 ${
+                              n <= rating
+                                ? "fill-amber-500 text-amber-500"
+                                : "text-studio-border"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <Quote className="w-5 h-5 text-studio-primary" aria-hidden="true" />
                     </div>
-                    <Quote className="w-4 h-4 text-[#8B9E7B]/60" />
+
+                    {rev.comment && (
+                      <blockquote className="text-sm text-studio-muted leading-relaxed">
+                        “{rev.comment}”
+                      </blockquote>
+                    )}
                   </div>
 
-                  {rev.comment && (
-                    <p className="text-sm text-[#4F564D] leading-relaxed">
-                      “{rev.comment}”
-                    </p>
-                  )}
-                </div>
-
-                <div className="pt-4 border-t border-[#DDD8CC]/80 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-bold text-sm text-[#1E231D] truncate">{rev.customerName}</p>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3E5C3B] shrink-0">
-                      <BadgeCheck className="w-3.5 h-3.5" />
-                      <span>Đã chụp</span>
-                    </span>
+                  <div className="pt-4 border-t border-studio-border/80 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-sm text-studio-text truncate">
+                        {rev.customerName}
+                      </p>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-studio-cream-soft text-xs font-semibold text-studio-dark shrink-0">
+                        <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Đã chụp</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs text-studio-muted">
+                      <span className="truncate">{rev.serviceName || "Gói chụp Bơ Studio"}</span>
+                      <span className="shrink-0">Thợ: {rev.photographerName}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#8C9488]">
-                    <span className="truncate">{rev.serviceName || "Gói chụp Bơ Studio"}</span>
-                    <span className="shrink-0">Thợ: {rev.photographerName}</span>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </div>

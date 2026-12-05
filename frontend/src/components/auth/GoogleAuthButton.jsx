@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
+import { Loader2 } from "lucide-react";
 import axiosClient from "../../api/axiosClient";
 import { useAuth } from "../../context/AuthContext";
 
@@ -8,6 +9,22 @@ export default function GoogleAuthButton({ redirectTo = "/", text = "continue_wi
   const { login } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const containerRef = useRef(null);
+  const [btnWidth, setBtnWidth] = useState(300);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+    const updateWidth = () => {
+      const w = Math.floor(el.getBoundingClientRect().width);
+      if (w > 0) setBtnWidth(Math.min(340, Math.max(220, w)));
+    };
+    updateWidth();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   if (!clientId) {
@@ -43,28 +60,40 @@ export default function GoogleAuthButton({ redirectTo = "/", text = "continue_wi
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3.5">
       <div className="relative flex items-center justify-center">
-        <div className="border-t border-[#DDD8CC] w-full" />
-        <span className="bg-white px-3 text-xs text-[#8C9488] whitespace-nowrap">hoặc</span>
-        <div className="border-t border-[#DDD8CC] w-full" />
+        <div className="border-t border-studio-border w-full" />
+        <span className="bg-studio-surface px-3.5 text-xs font-medium text-studio-muted whitespace-nowrap">
+          hoặc tiếp tục bằng
+        </span>
+        <div className="border-t border-studio-border w-full" />
       </div>
 
-      <div className={`flex justify-center ${loading ? "opacity-60 pointer-events-none" : ""}`}>
+      <div
+        ref={containerRef}
+        className={`w-full min-h-[44px] flex justify-center overflow-hidden ${
+          loading ? "opacity-60 pointer-events-none" : ""
+        }`}
+      >
         <GoogleLogin
           onSuccess={handleSuccess}
           onError={() => onError?.("Không thể kết nối tới tài khoản Google. Vui lòng thử lại.")}
           text={text}
           shape="pill"
           size="large"
-          width="340"
+          width={String(btnWidth)}
           locale="vi"
         />
       </div>
 
       {loading && (
-        <p className="text-center text-xs text-[#3E5C3B] font-medium">
-          Đang xác thực tài khoản Google...
+        <p
+          role="status"
+          aria-live="polite"
+          className="inline-flex w-full items-center justify-center gap-2 text-xs text-studio-dark font-medium"
+        >
+          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+          <span>Đang xác thực tài khoản Google...</span>
         </p>
       )}
     </div>

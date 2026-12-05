@@ -9,17 +9,50 @@ export const STUDIO_IMAGES = {
   heroSideTop: "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=700&q=80",
   heroSideBottom: "https://images.unsplash.com/photo-1488426862026-3ee34a7d66df?auto=format&fit=crop&w=700&q=80",
   loginEditorial: "https://images.unsplash.com/photo-1554048612-b6a482bc67e5?auto=format&fit=crop&w=900&q=85",
-  roomNatural: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1000&q=85",
-  roomStudioLight: "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=1000&q=85",
-  roomLounge: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=1000&q=85",
+  roomNatural: "/rooms/studio-room-01.jpg",
+  roomStudioLight: "/rooms/studio-room-02.jpg",
+  roomLounge: "/rooms/studio-room-03.jpg",
   gearCamera: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=900&q=85",
 };
+
+export const HERO_BANNERS = [
+  {
+    id: "hero-banner-1",
+    image: "/banners/hero-banner-1.jpg",
+    label: "Chân dung ánh sáng tự nhiên",
+    alt: "Chân dung ánh sáng tự nhiên tại không gian cửa kính Bơ Studio Hà Nội",
+  },
+  {
+    id: "hero-banner-2",
+    image: "/banners/hero-banner-2.jpg",
+    label: "Áo dài nghệ thuật Hà Nội",
+    alt: "Ảnh nghệ thuật áo dài truyền thống Hà Nội tại Bơ Studio",
+  },
+  {
+    id: "hero-banner-3",
+    image: "/banners/hero-banner-3.jpg",
+    label: "Cặp đôi giờ vàng hoàng hôn",
+    alt: "Bộ ảnh cặp đôi trong ánh nắng giờ vàng hoàng hôn do Bơ Studio thực hiện",
+  },
+  {
+    id: "hero-banner-4",
+    image: "/banners/hero-banner-4.jpg",
+    label: "Không gian phòng chụp tối giản",
+    alt: "Không gian phòng chụp riêng tư tối giản đón nắng tự nhiên tại Bơ Studio",
+  },
+  {
+    id: "hero-banner-5",
+    image: "/banners/hero-banner-5.jpg",
+    label: "Chân dung Editorial & Lookbook",
+    alt: "Chân dung phong cách Editorial và Lookbook ánh sáng studio tại Bơ Studio",
+  },
+];
 
 export const WORKFLOW_STEPS = [
   {
     step: "01",
-    title: "Chọn gói & giữ ca VietQR",
-    desc: "Chọn gói chụp, concept và nhiếp ảnh gia còn trống theo thời gian thực. Đặt cọc 30% qua mã VietQR để khóa phòng chụp riêng tư.",
+    title: "Chọn gói & đặt cọc VNPay",
+    desc: "Chọn gói chụp, concept và nhiếp ảnh gia còn trống theo thời gian thực. Đặt cọc 30% qua cổng thanh toán trực tuyến VNPay để khóa phòng chụp riêng tư.",
     meta: "Giữ chỗ tức thì",
   },
   {
@@ -103,11 +136,11 @@ export const STUDIO_GEAR = [
 export const STUDIO_FAQS = [
   {
     q: "Đặt lịch tại Bơ Studio cần đặt cọc bao nhiêu và thanh toán thế nào?",
-    a: "Bạn chỉ cần đặt cọc 30% giá trị đơn (gói chụp + phụ thu concept nếu có) qua mã VietQR tự động sinh trên hệ thống. 70% còn lại chỉ quyết toán sau khi bạn xem ảnh chỉnh sửa trên Cổng duyệt ảnh và bấm xác nhận hài lòng.",
+    a: "Bạn chỉ cần đặt cọc 30% giá trị đơn (gói chụp + phụ thu concept nếu có) qua cổng thanh toán trực tuyến VNPay trên hệ thống. 70% còn lại chỉ quyết toán sau khi bạn xem ảnh chỉnh sửa trên Cổng duyệt ảnh và bấm xác nhận hài lòng.",
   },
   {
     q: "Nếu bận đột xuất tôi có được đổi lịch hoặc hủy lịch không?",
-    a: "Bạn có thể chủ động đổi ngày/khung giờ ngay trong mục Lịch chụp của tôi trước giờ chụp ít nhất 24 giờ hoàn toàn miễn phí. Với đơn hủy trước 48 giờ, studio hỗ trợ bảo lưu tiền cọc trong 30 ngày cho lần đặt tiếp theo.",
+    a: "Bạn có thể chủ động đổi ngày/khung giờ trực tuyến trước giờ chụp ít nhất 24 giờ hoàn toàn miễn phí. Với trường hợp hủy sau khi đã cọc: hủy trước >72 giờ được hoàn 100% hoặc bảo lưu 100% cọc trong 30 ngày; hủy từ 24–72 giờ được bảo lưu 100% cọc hoặc hoàn 50%; hủy dưới 24 giờ sẽ không hoàn cọc (trừ trường hợp bất khả kháng có minh chứng được Studio phê duyệt hoặc lỗi xuất phát từ phía Studio).",
   },
   {
     q: "Gói chụp đã bao gồm trang phục và trang điểm (make-up) chưa?",
