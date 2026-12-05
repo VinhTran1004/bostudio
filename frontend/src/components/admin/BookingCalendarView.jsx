@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { formatVND } from "../../utils/format";
 import {
@@ -74,6 +74,16 @@ export default function BookingCalendarView({
   const [selectedBooking, setSelectedBooking] = useState(null);
 
   const todayKey = toDateKey(new Date());
+
+  // Đóng modal chi tiết bằng phím Escape
+  useEffect(() => {
+    if (!selectedBooking) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setSelectedBooking(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedBooking]);
 
   // Lọc ngày nghỉ theo bộ lọc thợ chụp hiện tại
   const filteredLeaves = useMemo(() => {
@@ -165,68 +175,94 @@ export default function BookingCalendarView({
 
   const getCardStyle = (b) => {
     if (b.status === "DA_HUY") {
-      return "bg-neutral-100 border-neutral-200 text-neutral-400 line-through opacity-70";
+      return "bg-neutral-100 border-neutral-200 border-l-neutral-400 text-neutral-500 line-through opacity-75 hover:opacity-95";
     }
     if (isOutdoorConcept(b.conceptLocation)) {
-      return "bg-[#E07A5F]/12 border-[#E07A5F]/40 text-[#1E231D] hover:bg-[#E07A5F]/20";
+      return "bg-[#FDF5F2] border-[#E8C5B8] border-l-[#C87A5B] text-[#1C261B] hover:bg-[#FAECE6] hover:border-[#C87A5B]";
     }
-    return "bg-[#8B9E7B]/15 border-[#8B9E7B]/45 text-[#1E231D] hover:bg-[#8B9E7B]/25";
+    return "bg-[#F4F6EC] border-[#D9DFC8] border-l-[#789575] text-[#1C261B] hover:bg-[#E5E8CE]/75 hover:border-[#789575]";
   };
 
   return (
     <div className="space-y-4">
       {/* Thanh điều khiển Lịch */}
-      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#DDD8CC] shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleNavigate(-1)}
-            className="w-9 h-9 rounded-full border border-[#DDD8CC] bg-[#FAF9F5] hover:bg-[#F4F1EA] flex items-center justify-center text-[#1E231D] cursor-pointer"
-            title={calendarMode === "week" ? "Tuần trước" : "Tháng trước"}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleToday}
-            className="px-4 py-2 rounded-full border border-[#3E5C3B] text-[#3E5C3B] hover:bg-[#3E5C3B] hover:text-white text-xs font-semibold transition-colors cursor-pointer"
-          >
-            Hôm nay
-          </button>
-          <button
-            type="button"
-            onClick={() => handleNavigate(1)}
-            className="w-9 h-9 rounded-full border border-[#DDD8CC] bg-[#FAF9F5] hover:bg-[#F4F1EA] flex items-center justify-center text-[#1E231D] cursor-pointer"
-            title={calendarMode === "week" ? "Tuần sau" : "Tháng sau"}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-          <div className="ml-2">
-            <h2 className="font-serif text-lg sm:text-xl font-bold text-[#1E231D] leading-tight">
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-[#D9DFC8] shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleNavigate(-1)}
+              aria-label={calendarMode === "week" ? "Tuần trước" : "Tháng trước"}
+              title={calendarMode === "week" ? "Tuần trước" : "Tháng trước"}
+              className="min-w-[44px] min-h-[44px] rounded-xl border border-[#D9DFC8] bg-[#F4F6EC] hover:bg-[#E5E8CE] text-[#263825] flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] focus-visible:ring-offset-2"
+            >
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleToday}
+              className="min-h-[44px] px-4 rounded-xl border border-[#789575]/60 bg-[#E5E8CE]/55 hover:bg-[#E5E8CE] text-[#263825] text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] focus-visible:ring-offset-2"
+            >
+              Hôm nay
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate(1)}
+              aria-label={calendarMode === "week" ? "Tuần sau" : "Tháng sau"}
+              title={calendarMode === "week" ? "Tuần sau" : "Tháng sau"}
+              className="min-w-[44px] min-h-[44px] rounded-xl border border-[#D9DFC8] bg-[#F4F6EC] hover:bg-[#E5E8CE] text-[#263825] flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] focus-visible:ring-offset-2"
+            >
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="pl-1 sm:pl-2">
+            <h2
+              className="text-lg sm:text-xl font-bold text-[#1C261B] leading-tight tabular-nums"
+              style={{ fontFamily: "'Playfair Display', serif" }}
+            >
               {rangeTitle}
             </h2>
-            <p className="text-[11px] text-[#8C9488]">
-              {visibleCount} ca chụp hoạt động trong {calendarMode === "week" ? "tuần này" : "tháng này"}
-            </p>
+            <div className="mt-1 flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E5E8CE] text-[#263825] text-[11px] font-semibold tabular-nums whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#789575]" aria-hidden="true" />
+                {visibleCount} ca chụp hoạt động
+              </span>
+              <span className="text-xs text-[#51614F]">
+                trong {calendarMode === "week" ? "tuần này" : "tháng này"}
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Chuyển Tuần / Tháng */}
-        <div className="inline-flex items-center p-1 rounded-full bg-[#F4F1EA] border border-[#DDD8CC]">
+        <div
+          role="tablist"
+          aria-label="Chế độ xem lịch"
+          className="inline-flex items-center p-1 rounded-xl bg-[#F4F6EC] border border-[#D9DFC8]"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={calendarMode === "week"}
             onClick={() => setCalendarMode("week")}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-              calendarMode === "week" ? "bg-[#3E5C3B] text-white shadow-sm" : "text-[#4F564D] hover:text-[#1E231D]"
+            className={`min-h-[44px] px-4 rounded-lg text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] ${
+              calendarMode === "week"
+                ? "bg-[#E5E8CE] text-[#263825] border border-[#789575]/45 shadow-xs"
+                : "text-[#51614F] hover:text-[#1C261B] border border-transparent"
             }`}
           >
             Theo Tuần
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={calendarMode === "month"}
             onClick={() => setCalendarMode("month")}
-            className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-              calendarMode === "month" ? "bg-[#3E5C3B] text-white shadow-sm" : "text-[#4F564D] hover:text-[#1E231D]"
+            className={`min-h-[44px] px-4 rounded-lg text-xs font-semibold transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] ${
+              calendarMode === "month"
+                ? "bg-[#E5E8CE] text-[#263825] border border-[#789575]/45 shadow-xs"
+                : "text-[#51614F] hover:text-[#1C261B] border border-transparent"
             }`}
           >
             Theo Tháng
@@ -235,52 +271,63 @@ export default function BookingCalendarView({
       </div>
 
       {/* Chú giải màu sắc */}
-      <div className="flex flex-wrap items-center gap-4 px-2 text-xs text-[#4F564D]">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-[#8B9E7B]/35 border border-[#8B9E7B]" />
-          <span>Chụp tại Studio</span>
+      <div className="flex flex-wrap items-center gap-2.5 px-1 text-xs text-[#51614F]">
+        <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#D9DFC8]">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#789575]" aria-hidden="true" />
+          <span className="font-medium text-[#1C261B]">Chụp tại Studio</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-[#E07A5F]/25 border border-[#E07A5F]" />
-          <span>Chụp Ngoại cảnh (có đệm di chuyển)</span>
+        <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#D9DFC8]">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#C87A5B]" aria-hidden="true" />
+          <span className="font-medium text-[#1C261B]">Chụp Ngoại cảnh (có đệm di chuyển)</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-rose-100 border border-rose-300" />
-          <span>Thợ ảnh nghỉ phép</span>
+        <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#D9DFC8]">
+          <span className="w-2.5 h-2.5 rounded-full bg-rose-400" aria-hidden="true" />
+          <span className="font-medium text-[#1C261B]">Thợ ảnh nghỉ phép</span>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded-sm bg-neutral-200 border border-neutral-300" />
-          <span>Đơn đã hủy</span>
+        <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#D9DFC8]">
+          <span className="w-2.5 h-2.5 rounded-full bg-neutral-400" aria-hidden="true" />
+          <span className="font-medium text-[#51614F]">Đơn đã hủy</span>
         </span>
       </div>
 
       {/* CHẾ ĐỘ XEM THEO TUẦN (Lưới 5 khung giờ x 7 ngày) */}
       {calendarMode === "week" ? (
-        <div className="bg-white rounded-3xl border border-[#DDD8CC] shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-[#D9DFC8] shadow-xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] border-collapse table-fixed">
               <thead>
-                <tr className="bg-[#FAF9F5] border-b border-[#DDD8CC]">
-                  <th className="w-32 py-3.5 px-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#8C9488] border-r border-[#DDD8CC]">
+                <tr className="bg-[#F4F6EC] border-b border-[#D9DFC8]">
+                  <th className="w-32 py-3.5 px-3 text-left text-[11px] font-bold uppercase tracking-wider text-[#51614F] border-r border-[#D9DFC8]">
                     Khung giờ
                   </th>
                   {weekDays.map((day, idx) => {
                     const key = toDateKey(day);
                     const isToday = key === todayKey;
                     const dayLeaves = leavesByDate[key] || [];
+                    const activeCount = (bookingsByDate[key] || []).filter((b) => b.status !== "DA_HUY").length;
                     return (
                       <th
                         key={key}
-                        className={`py-3 px-2 text-center border-r last:border-r-0 border-[#DDD8CC] align-top ${
-                          isToday ? "bg-[#3E5C3B]/8" : ""
+                        className={`py-3 px-2 text-center border-r last:border-r-0 border-[#D9DFC8] align-top transition-colors ${
+                          isToday ? "bg-[#E5E8CE]/75" : ""
                         }`}
                       >
-                        <div className="text-[11px] font-semibold uppercase text-[#8C9488]">
-                          {WEEKDAY_LABELS[idx]}
+                        <div className="flex items-center justify-center gap-1.5">
+                          <span className={`text-[11px] font-bold uppercase ${isToday ? "text-[#263825]" : "text-[#51614F]"}`}>
+                            {WEEKDAY_LABELS[idx]}
+                          </span>
+                          {activeCount > 0 && (
+                            <span
+                              className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#789575] text-white text-[10px] font-bold tabular-nums"
+                              title={`${activeCount} ca chụp`}
+                            >
+                              {activeCount}
+                            </span>
+                          )}
                         </div>
                         <div
-                          className={`inline-flex items-center justify-center mt-1 px-2.5 py-0.5 rounded-full text-sm font-bold ${
-                            isToday ? "bg-[#3E5C3B] text-white" : "text-[#1E231D]"
+                          className={`inline-flex items-center justify-center mt-1 px-2.5 py-0.5 rounded-full text-sm font-bold tabular-nums ${
+                            isToday ? "bg-[#263825] text-white shadow-xs" : "text-[#1C261B]"
                           }`}
                         >
                           {day.getDate()}/{day.getMonth() + 1}
@@ -290,10 +337,10 @@ export default function BookingCalendarView({
                             {dayLeaves.map((lv) => (
                               <div
                                 key={lv.id}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-semibold max-w-full truncate"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-semibold max-w-full truncate"
                                 title={`Nghỉ phép: ${lv.photographerName}${lv.reason ? ` (${lv.reason})` : ""}`}
                               >
-                                <CalendarOff className="w-2.5 h-2.5 shrink-0" />
+                                <CalendarOff className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                                 <span className="truncate">{lv.photographerName}</span>
                               </div>
                             ))}
@@ -304,12 +351,12 @@ export default function BookingCalendarView({
                   })}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#DDD8CC]">
+              <tbody className="divide-y divide-[#D9DFC8]">
                 {TIME_SLOTS.map((slot) => (
                   <tr key={slot} className="align-top">
-                    <td className="py-3 px-3 bg-[#FAF9F5]/70 border-r border-[#DDD8CC] text-xs font-semibold text-[#3E5C3B] whitespace-nowrap">
+                    <td className="py-3.5 px-3 bg-[#F4F6EC]/70 border-r border-[#D9DFC8] text-xs font-semibold text-[#263825] whitespace-nowrap tabular-nums">
                       <div className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#8B9E7B] shrink-0" />
+                        <Clock className="w-3.5 h-3.5 text-[#789575] shrink-0" aria-hidden="true" />
                         <span>{slot}</span>
                       </div>
                     </td>
@@ -320,11 +367,11 @@ export default function BookingCalendarView({
                       return (
                         <td
                           key={`${key}-${slot}`}
-                          className={`p-2 border-r last:border-r-0 border-[#DDD8CC]/70 min-h-[88px] ${
-                            isToday ? "bg-[#3E5C3B]/[0.02]" : ""
+                          className={`p-2 border-r last:border-r-0 border-[#D9DFC8]/75 min-h-[92px] ${
+                            isToday ? "bg-[#E5E8CE]/25" : "bg-white"
                           }`}
                         >
-                          <div className="space-y-1.5 min-h-[68px]">
+                          <div className="space-y-1.5 min-h-[72px]">
                             {slotBookings.map((b) => {
                               const outdoor = isOutdoorConcept(b.conceptLocation);
                               const cfg = statusMap[b.status] || { label: b.status };
@@ -333,24 +380,24 @@ export default function BookingCalendarView({
                                   key={b.id}
                                   type="button"
                                   onClick={() => setSelectedBooking(b)}
-                                  className={`w-full text-left p-2 rounded-xl border transition-all cursor-pointer ${getCardStyle(
+                                  className={`w-full text-left p-2.5 rounded-xl border border-l-4 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] ${getCardStyle(
                                     b
                                   )}`}
                                 >
                                   <div className="flex items-center justify-between gap-1 mb-0.5">
-                                    <span className="text-[11px] font-bold truncate">{b.customerName}</span>
+                                    <span className="text-xs font-bold text-[#1C261B] truncate">{b.customerName}</span>
                                     {outdoor ? (
-                                      <MapPin className="w-3 h-3 text-[#E07A5F] shrink-0" title="Ngoại cảnh" />
+                                      <MapPin className="w-3.5 h-3.5 text-[#C87A5B] shrink-0" title="Ngoại cảnh" aria-label="Ngoại cảnh" />
                                     ) : (
-                                      <Home className="w-3 h-3 text-[#3E5C3B] shrink-0" title="Tại Studio" />
+                                      <Home className="w-3.5 h-3.5 text-[#5F7B5C] shrink-0" title="Tại Studio" aria-label="Tại Studio" />
                                     )}
                                   </div>
-                                  <p className="text-[10px] text-[#4F564D] truncate">{b.serviceName}</p>
-                                  <div className="mt-1 flex items-center justify-between gap-1 text-[10px]">
-                                    <span className="font-semibold text-[#3E5C3B] truncate">
+                                  <p className="text-[11px] text-[#51614F] truncate">{b.serviceName}</p>
+                                  <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px]">
+                                    <span className="font-semibold text-[#263825] truncate">
                                       {b.photographerName}
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded bg-white/80 text-[9px] font-semibold text-[#4F564D] shrink-0">
+                                    <span className="px-1.5 py-0.5 rounded-md bg-white/90 border border-[#D9DFC8] text-[10px] font-semibold text-[#263825] shrink-0 whitespace-nowrap">
                                       {cfg.label.split("—")[0].trim()}
                                     </span>
                                   </div>
@@ -369,52 +416,61 @@ export default function BookingCalendarView({
         </div>
       ) : (
         /* CHẾ ĐỘ XEM THEO THÁNG */
-        <div className="bg-white rounded-3xl border border-[#DDD8CC] shadow-sm overflow-hidden">
-          <div className="grid grid-cols-7 bg-[#FAF9F5] border-b border-[#DDD8CC]">
+        <div className="bg-white rounded-2xl border border-[#D9DFC8] shadow-xs overflow-hidden">
+          <div className="grid grid-cols-7 bg-[#F4F6EC] border-b border-[#D9DFC8]">
             {WEEKDAY_LABELS.map((w) => (
               <div
                 key={w}
-                className="py-3 text-center text-xs font-bold uppercase tracking-wider text-[#8C9488] border-r last:border-r-0 border-[#DDD8CC]"
+                className="py-3 text-center text-xs font-bold uppercase tracking-wider text-[#51614F] border-r last:border-r-0 border-[#D9DFC8]"
               >
                 {w}
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 divide-x divide-y divide-[#DDD8CC]/70">
+          <div className="grid grid-cols-7 divide-x divide-y divide-[#D9DFC8]/80">
             {monthDays.map((day) => {
               const key = toDateKey(day);
               const isCurrentMonth = day.getMonth() === cursorDate.getMonth();
               const isToday = key === todayKey;
               const dayBookings = bookingsByDate[key] || [];
+              const activeDayBookings = dayBookings.filter((b) => b.status !== "DA_HUY");
               const dayLeaves = leavesByDate[key] || [];
 
               return (
                 <div
                   key={key}
-                  className={`min-h-[120px] p-2 flex flex-col gap-1.5 ${
-                    !isCurrentMonth ? "bg-[#FAF9F5]/60 text-[#8C9488]" : isToday ? "bg-[#3E5C3B]/5" : "bg-white"
+                  className={`min-h-[128px] p-2 flex flex-col gap-1.5 transition-colors ${
+                    !isCurrentMonth
+                      ? "bg-[#F7F8F3] text-[#51614F]/70"
+                      : isToday
+                      ? "bg-[#E5E8CE]/45"
+                      : "bg-white"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-1">
                     <button
                       type="button"
                       onClick={() => {
                         setCursorDate(day);
                         setCalendarMode("week");
                       }}
-                      className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center transition-colors cursor-pointer ${
+                      className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center transition-colors cursor-pointer tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] ${
                         isToday
-                          ? "bg-[#3E5C3B] text-white"
-                          : "hover:bg-[#F4F1EA] text-[#1E231D]"
+                          ? "bg-[#263825] text-white shadow-xs"
+                          : isCurrentMonth
+                          ? "hover:bg-[#E5E8CE] text-[#1C261B]"
+                          : "hover:bg-[#E5E8CE]/60 text-[#51614F]"
                       }`}
                       title="Xem chi tiết tuần của ngày này"
+                      aria-label={`Xem tuần chứa ngày ${day.getDate()} tháng ${day.getMonth() + 1}`}
                     >
                       {day.getDate()}
                     </button>
-                    {dayBookings.filter((b) => b.status !== "DA_HUY").length > 0 && (
-                      <span className="text-[10px] font-semibold text-[#3E5C3B] bg-[#8B9E7B]/15 px-1.5 py-0.5 rounded-full">
-                        {dayBookings.filter((b) => b.status !== "DA_HUY").length} ca
+                    {activeDayBookings.length > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#263825] bg-[#E5E8CE] border border-[#789575]/35 px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#789575]" aria-hidden="true" />
+                        {activeDayBookings.length} ca
                       </span>
                     )}
                   </div>
@@ -422,9 +478,10 @@ export default function BookingCalendarView({
                   {dayLeaves.map((lv) => (
                     <div
                       key={lv.id}
-                      className="px-1.5 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-semibold truncate flex items-center gap-1"
+                      className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-semibold truncate flex items-center gap-1"
+                      title={`Nghỉ phép: ${lv.photographerName}`}
                     >
-                      <CalendarOff className="w-2.5 h-2.5 shrink-0" />
+                      <CalendarOff className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">Nghỉ: {lv.photographerName}</span>
                     </div>
                   ))}
@@ -435,11 +492,11 @@ export default function BookingCalendarView({
                         key={b.id}
                         type="button"
                         onClick={() => setSelectedBooking(b)}
-                        className={`w-full text-left px-2 py-1 rounded-lg border text-[10px] truncate cursor-pointer ${getCardStyle(
+                        className={`w-full text-left px-2 py-1.5 rounded-lg border border-l-[3px] text-[11px] truncate cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575] ${getCardStyle(
                           b
                         )}`}
                       >
-                        <span className="font-bold">{b.timeSlot.split(" ")[0]}</span> · {b.customerName}
+                        <span className="font-bold tabular-nums">{b.timeSlot.split(" ")[0]}</span> · {b.customerName}
                       </button>
                     ))}
                     {dayBookings.length > 3 && (
@@ -449,7 +506,7 @@ export default function BookingCalendarView({
                           setCursorDate(day);
                           setCalendarMode("week");
                         }}
-                        className="text-[10px] font-semibold text-[#3E5C3B] hover:underline pl-1 cursor-pointer"
+                        className="text-[11px] font-semibold text-[#263825] hover:text-[#5F7B5C] hover:underline pl-1 py-0.5 cursor-pointer"
                       >
                         +{dayBookings.length - 3} ca khác...
                       </button>
@@ -465,7 +522,7 @@ export default function BookingCalendarView({
       {/* Modal chi tiết ca chụp khi bấm vào 1 thẻ trên lịch */}
       {selectedBooking && (() => {
         const b = bookings.find((item) => item.id === selectedBooking.id) || selectedBooking;
-        const cfg = statusMap[b.status] || { label: b.status, cls: "bg-gray-100 text-gray-700 border-gray-200" };
+        const cfg = statusMap[b.status] || { label: b.status, cls: "bg-neutral-100 text-neutral-700 border-neutral-200" };
         const outdoor = isOutdoorConcept(b.conceptLocation);
         const isDeposited = !["CHO_XAC_NHAN", "DA_HUY"].includes(b.status);
         const paidAmount = Number(b.paidAmount ?? (b.isFullyPaid ? b.totalPrice : isDeposited ? b.depositAmount : 0));
@@ -474,143 +531,165 @@ export default function BookingCalendarView({
 
         return (
           <div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-[#1C261B]/55 backdrop-blur-xs flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="calendar-booking-modal-title"
             onClick={() => setSelectedBooking(null)}
           >
             <div
-              className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-[#DDD8CC] space-y-5"
+              className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-[#D9DFC8]"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#DDD8CC]">
+              {/* Modal Header */}
+              <div className="px-6 py-5 bg-[#F4F6EC] border-b border-[#D9DFC8] flex items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-[11px] font-mono text-[#8C9488]">#{b.id.slice(0, 8).toUpperCase()}</span>
-                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cfg.cls}`}>
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-[#D9DFC8] text-[11px] font-mono font-semibold text-[#263825] tabular-nums">
+                      #{b.id.slice(0, 8).toUpperCase()}
+                    </span>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${cfg.cls}`}>
                       {cfg.label}
                     </span>
                   </div>
-                  <h3 className="font-serif text-xl font-bold text-[#1E231D]">{b.customerName}</h3>
-                  <p className="text-xs text-[#4F564D]">{b.customerPhone || b.customerEmail}</p>
+                  <h3
+                    id="calendar-booking-modal-title"
+                    className="text-xl font-bold text-[#1C261B]"
+                    style={{ fontFamily: "'Playfair Display', serif" }}
+                  >
+                    {b.customerName}
+                  </h3>
+                  <p className="text-xs text-[#51614F] mt-0.5">{b.customerPhone || b.customerEmail}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedBooking(null)}
-                  className="w-8 h-8 rounded-full hover:bg-[#F4F1EA] flex items-center justify-center text-[#4F564D] cursor-pointer"
+                  aria-label="Đóng chi tiết ca chụp"
+                  className="min-w-[44px] min-h-[44px] rounded-xl hover:bg-[#E5E8CE] flex items-center justify-center text-[#263825] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575]"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="w-5 h-5" aria-hidden="true" />
                 </button>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC]">
-                  <span className="text-[#8C9488] block mb-0.5">Ngày &amp; Khung giờ</span>
-                  <div className="font-bold text-[#1E231D] flex items-center gap-1">
-                    <CalendarDays className="w-3.5 h-3.5 text-[#3E5C3B]" />
-                    <span>{new Date(b.bookingDate).toLocaleDateString("vi-VN")}</span>
+              {/* Modal Body */}
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="p-3.5 rounded-2xl bg-[#F7F8F3] border border-[#D9DFC8]">
+                    <span className="text-[#51614F] font-medium block mb-1">Ngày &amp; Khung giờ</span>
+                    <div className="font-bold text-[#1C261B] flex items-center gap-1.5 tabular-nums">
+                      <CalendarDays className="w-4 h-4 text-[#789575] shrink-0" aria-hidden="true" />
+                      <span>{new Date(b.bookingDate).toLocaleDateString("vi-VN")}</span>
+                    </div>
+                    <div className="text-[#51614F] mt-1 font-medium tabular-nums">{b.timeSlot}</div>
                   </div>
-                  <div className="text-[#4F564D] mt-0.5">{b.timeSlot}</div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#F7F8F3] border border-[#D9DFC8]">
+                    <span className="text-[#51614F] font-medium block mb-1">Nhiếp ảnh gia</span>
+                    <div className="font-bold text-[#1C261B] flex items-center gap-1.5">
+                      <User className="w-4 h-4 text-[#789575] shrink-0" aria-hidden="true" />
+                      <span>{b.photographerName}</span>
+                    </div>
+                    <div className="text-[#51614F] mt-1">
+                      {outdoor ? `Ngoại cảnh (${b.conceptLocation})` : "Tại Studio"}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#F7F8F3] border border-[#D9DFC8]">
+                    <span className="text-[#51614F] font-medium block mb-1">Gói chụp &amp; Concept</span>
+                    <div className="font-bold text-[#1C261B]">{b.serviceName}</div>
+                    <div className="text-[#263825] font-medium mt-1">{b.conceptName || "Tự do tại Studio"}</div>
+                  </div>
+
+                  {!hideFinancials && (
+                    <div className="p-3.5 rounded-2xl bg-[#F7F8F3] border border-[#D9DFC8]">
+                      <span className="text-[#51614F] font-medium block mb-1">Thanh toán</span>
+                      <div className="text-sm font-bold text-[#1C261B] tabular-nums">{formatVND(b.totalPrice)}</div>
+                      {b.isFullyPaid && remainingAmount === 0 ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold mt-1">
+                          <BadgeCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          Đã thanh toán 100%
+                        </span>
+                      ) : isDeposited ? (
+                        <span className="text-[#51614F] mt-1 block tabular-nums">
+                          Đã thu: <strong className="text-[#1C261B]">{formatVND(paidAmount)}</strong> · Thiếu:{" "}
+                          <strong className="text-amber-800">{formatVND(remainingAmount)}</strong>
+                        </span>
+                      ) : (
+                        <span className="text-[#51614F] mt-1 block tabular-nums">
+                          Cọc (30%): <strong className="text-[#1C261B]">{formatVND(b.depositAmount)}</strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC]">
-                  <span className="text-[#8C9488] block mb-0.5">Nhiếp ảnh gia</span>
-                  <div className="font-bold text-[#1E231D] flex items-center gap-1">
-                    <User className="w-3.5 h-3.5 text-[#3E5C3B]" />
-                    <span>{b.photographerName}</span>
-                  </div>
-                  <div className="text-[#4F564D] mt-0.5">
-                    {outdoor ? `Ngoại cảnh (${b.conceptLocation})` : "Tại Studio"}
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC]">
-                  <span className="text-[#8C9488] block mb-0.5">Gói chụp &amp; Concept</span>
-                  <div className="font-bold text-[#1E231D]">{b.serviceName}</div>
-                  <div className="text-[#3E5C3B] mt-0.5">{b.conceptName || "Tự do tại Studio"}</div>
-                </div>
-
-                {!hideFinancials && (
-                  <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#DDD8CC]">
-                    <span className="text-[#8C9488] block mb-0.5">Thanh toán</span>
-                    <div className="font-bold text-[#E07A5F]">{formatVND(b.totalPrice)}</div>
-                    {b.isFullyPaid && remainingAmount === 0 ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold mt-0.5">
-                        <BadgeCheck className="w-3.5 h-3.5" />Đã thanh toán 100%
-                      </span>
-                    ) : isDeposited ? (
-                      <span className="text-[#4F564D] mt-0.5 block">
-                        Đã thu: {formatVND(paidAmount)} · Thiếu: {formatVND(remainingAmount)}
-                      </span>
-                    ) : (
-                      <span className="text-[#4F564D] mt-0.5 block">Cọc: {formatVND(b.depositAmount)}</span>
-                    )}
+                {b.clientNote && (
+                  <div className="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-xs text-amber-950 whitespace-pre-line">
+                    <span className="font-bold block mb-1">Ghi chú đơn chụp:</span>
+                    {b.clientNote}
                   </div>
                 )}
-              </div>
 
-              {b.clientNote && (
-                <div className="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 whitespace-pre-line">
-                  <span className="font-bold block mb-0.5">Ghi chú:</span>
-                  {b.clientNote}
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#D9DFC8]">
+                  {!hideFinancials && b.status === "CHO_XAC_NHAN" && (
+                    <button
+                      type="button"
+                      onClick={() => onConfirmDeposit?.(b.id)}
+                      className="min-h-[44px] px-4 rounded-xl text-xs font-semibold bg-blue-700 hover:bg-blue-800 text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575]"
+                    >
+                      Duyệt cọc
+                    </button>
+                  )}
+                  {b.status === "DA_COC" && (
+                    <button
+                      type="button"
+                      onClick={() => onTransition?.(b.id, "DANG_CHUP")}
+                      className="min-h-[44px] px-4 rounded-xl text-xs font-semibold bg-purple-700 hover:bg-purple-800 text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575]"
+                    >
+                      Bắt đầu chụp
+                    </button>
+                  )}
+                  {b.status === "DANG_CHUP" && (
+                    <button
+                      type="button"
+                      onClick={() => onTransition?.(b.id, "CHO_DUYET_ANH")}
+                      className="min-h-[44px] px-4 rounded-xl text-xs font-semibold bg-[#B85A3F] hover:bg-[#9E4A32] text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575]"
+                    >
+                      Chụp xong
+                    </button>
+                  )}
+                  {!hideFinancials && canConfirmFullPay && (
+                    <button
+                      type="button"
+                      onClick={() => onConfirmFullPayment?.(b)}
+                      className="min-h-[44px] px-4 rounded-xl text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575]"
+                    >
+                      Quyết toán 100%
+                    </button>
+                  )}
+                  {!hideFinancials && b.status !== "HOAN_THANH" && b.status !== "DA_HUY" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedBooking(null);
+                        onOpenChangePhotographer?.(b);
+                      }}
+                      className="min-h-[44px] px-4 rounded-xl text-xs font-semibold border border-[#D9DFC8] bg-[#F4F6EC] text-[#263825] hover:bg-[#E5E8CE] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575]"
+                    >
+                      <UserCheck className="w-4 h-4" aria-hidden="true" />
+                      Đổi thợ ảnh
+                    </button>
+                  )}
+                  {b.hasAlbum && b.albumId && !["CHO_XAC_NHAN", "DA_HUY"].includes(b.status) && (
+                    <Link
+                      to={`${albumLinkPrefix}/${b.albumId}`}
+                      className="min-h-[44px] px-4 rounded-xl text-xs font-semibold bg-[#263825] hover:bg-[#5F7B5C] text-white inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#789575]"
+                    >
+                      <ImageIcon className="w-4 h-4" aria-hidden="true" />
+                      Mở Album
+                    </Link>
+                  )}
                 </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[#DDD8CC]">
-                {!hideFinancials && b.status === "CHO_XAC_NHAN" && (
-                  <button
-                    type="button"
-                    onClick={() => onConfirmDeposit?.(b.id)}
-                    className="px-4 py-2 rounded-full text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
-                  >
-                    Duyệt cọc
-                  </button>
-                )}
-                {b.status === "DA_COC" && (
-                  <button
-                    type="button"
-                    onClick={() => onTransition?.(b.id, "DANG_CHUP")}
-                    className="px-4 py-2 rounded-full text-xs font-semibold bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
-                  >
-                    Bắt đầu chụp
-                  </button>
-                )}
-                {b.status === "DANG_CHUP" && (
-                  <button
-                    type="button"
-                    onClick={() => onTransition?.(b.id, "CHO_DUYET_ANH")}
-                    className="px-4 py-2 rounded-full text-xs font-semibold bg-[#E07A5F] hover:bg-[#C8644A] text-white cursor-pointer"
-                  >
-                    Chụp xong
-                  </button>
-                )}
-                {!hideFinancials && canConfirmFullPay && (
-                  <button
-                    type="button"
-                    onClick={() => onConfirmFullPayment?.(b)}
-                    className="px-4 py-2 rounded-full text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-                  >
-                    Quyết toán 100%
-                  </button>
-                )}
-                {!hideFinancials && b.status !== "HOAN_THANH" && b.status !== "DA_HUY" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedBooking(null);
-                      onOpenChangePhotographer?.(b);
-                    }}
-                    className="px-4 py-2 rounded-full text-xs font-semibold border border-[#DDD8CC] text-[#1E231D] hover:bg-[#FAF9F5] inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />Đổi thợ ảnh
-                  </button>
-                )}
-                {b.hasAlbum && b.albumId && !["CHO_XAC_NHAN", "DA_HUY"].includes(b.status) && (
-                  <Link
-                    to={`${albumLinkPrefix}/${b.albumId}`}
-                    className="px-4 py-2 rounded-full text-xs font-semibold bg-[#3E5C3B] hover:bg-[#2F462D] text-white inline-flex items-center gap-1.5"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5" />Mở Album
-                  </Link>
-                )}
               </div>
             </div>
           </div>

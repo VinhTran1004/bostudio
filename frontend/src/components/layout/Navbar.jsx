@@ -22,6 +22,19 @@ const NAV_LINKS = [
   { href: "/nhiep-anh-gia", label: "Đội ngũ" },
 ];
 
+const PROTECTED_LOGOUT_PREFIXES = [
+  "/tai-khoan",
+  "/admin",
+  "/photographer",
+  "/ket-qua-thanh-toan",
+];
+
+function isProtectedLogoutPath(pathname) {
+  return PROTECTED_LOGOUT_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
+
 export default function Navbar() {
   const { user, logout } = useAuth();
   const location = useLocation();
@@ -70,10 +83,13 @@ export default function Navbar() {
   };
 
   const handleLogout = () => {
-    logout();
+    const shouldRedirectHome = isProtectedLogoutPath(pathname);
     setIsDropdownOpen(false);
     setIsMobileOpen(false);
-    navigate("/");
+    if (shouldRedirectHome) {
+      navigate("/", { replace: true });
+    }
+    logout();
   };
 
   if (pathname.startsWith("/admin") || pathname.startsWith("/photographer")) return null;
